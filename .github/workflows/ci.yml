@@ -1,0 +1,1099 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: false
+
+      - name: Factory Checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py --check-only
+          UV_OFFLINE=1 uv run --no-cache --script scripts/check_desk.py --preflight
+          UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py
+          UV_OFFLINE=1 uv run --no-cache --script scripts/check_desk.py
+          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/manage-okf-knowledge/scripts/validate_okf.py kb
+          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/explore-okf-knowledge/scripts/search_okf.py kb --sitemap
+          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/cross-audit/scripts/audit_desk.py --check-samples
+
+      - name: Cross-OS & Domain 12-Scenario Clean-Room E2E Suite
+        shell: bash
+        run: |
+          set -euo pipefail
+          uv run --python ">=3.11" python -X utf8 - <<'PY'
+          # -*- coding: utf-8 -*-
+          from __future__ import annotations
+
+          import csv
+          import io
+          import json
+          import os
+          import re
+          import shutil
+          import stat
+          import subprocess
+          import sys
+          import uuid
+          import zipfile
+          from pathlib import Path
+
+          if hasattr(sys.stdout, "reconfigure"):
+              sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+          if hasattr(sys.stderr, "reconfigure"):
+              sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
+          REPO_ROOT = Path.cwd().resolve()
+          UV_BIN = shutil.which("uv") or "uv"
+          GIT_BIN = shutil.which("git") or "git"
+
+
+          def is_ntfs_junction(path: Path) -> bool:
+              if hasattr(os.path, "isjunction"):
+                  return os.path.isjunction(path)
+              if os.name != "nt":
+                  return False
+              try:
+                  st = os.lstat(path)
+              except OSError:
+                  return False
+              if hasattr(stat, "IO_REPARSE_TAG_MOUNT_POINT") and hasattr(st, "st_reparse_tag"):
+                  return st.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+              attrs = getattr(st, "st_file_attributes", 0)
+              reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+              return bool(attrs & reparse_flag) and not path.is_symlink()
+
+
+          def rmtree_force(path: Path) -> None:
+              if not path.exists() and not path.is_symlink() and not is_ntfs_junction(path):
+                  return
+              if path.is_symlink():
+                  if os.name == "nt":
+                      try:
+                          os.rmdir(path)
+                      except OSError:
+                          path.unlink()
+                  else:
+                      path.unlink()
+                  return
+              if is_ntfs_junction(path):
+                  os.rmdir(path)
+                  return
+              if not path.is_dir():
+                  os.chmod(path, stat.S_IWRITE | stat.S_IREAD)
+                  path.unlink()
+                  return
+
+              def _handle_readonly(func, p, exc_info):
+                  try:
+                      os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+                  except OSError:
+                      pass
+                  func(p)
+
+              if sys.version_info >= (3, 12):
+                  shutil.rmtree(path, onexc=_handle_readonly)
+              else:
+                  shutil.rmtree(path, onerror=_handle_readonly)
+
+
+          def run(
+              cmd: list[str],
+              cwd: Path,
+              env: dict[str, str] | None = None,
+              expect_ok: bool = True,
+          ) -> subprocess.CompletedProcess[str]:
+              proc = subprocess.run(
+                  cmd,
+                  cwd=str(cwd),
+                  env=env,
+                  capture_output=True,
+                  text=True,
+                  encoding="utf-8",
+                  errors="replace",
+                  check=False,
+              )
+              if expect_ok and proc.returncode != 0:
+                  raise AssertionError(
+                      f"Command failed (exit {proc.returncode}) in {cwd}: {cmd}\n"
+                      f"STDOUT:\n{proc.stdout}\nSTDERR:\n{proc.stderr}"
+                  )
+              return proc
+
+
+          def run_bytes(cmd: list[str], cwd: Path) -> subprocess.CompletedProcess[bytes]:
+              proc = subprocess.run(cmd, cwd=str(cwd), capture_output=True, check=False)
+              if proc.returncode != 0:
+                  raise AssertionError(
+                      f"Command failed (exit {proc.returncode}) in {cwd}: {cmd}\n"
+                      f"STDERR:\n{proc.stderr.decode('utf-8', errors='replace')}"
+                  )
+              return proc
+
+
+          def atomic_replace_text(target: Path, content: str) -> None:
+              tmp = target.parent / f".{target.name}.{uuid.uuid4().hex[:8]}.tmp"
+              tmp.write_text(content, encoding="utf-8", newline="\n")
+              os.replace(tmp, target)
+
+
+          def create_fixture_office_files(folder: Path) -> None:
+              folder.mkdir(parents=True, exist_ok=True)
+              # 1. CSV
+              (folder / "vendor_fees.csv").write_bytes(
+                  b"\xef\xbb\xbf" + "vendor_name,month,supply_krw,vat_krw\n한빛자문,2026-12,2000000,200000\n".encode("utf-8")
+              )
+              # 2. Minimal valid .xlsx
+              with zipfile.ZipFile(folder / "monthly_summary.xlsx", "w") as zf:
+                  zf.writestr(
+                      "xl/sharedStrings.xml",
+                      '<?xml version="1.0" encoding="UTF-8"?>'
+                      '<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+                      "<si><t>자문사명</t></si><si><t>청구월</t></si><si><t>공급가액</t></si></sst>",
+                  )
+                  zf.writestr(
+                      "xl/worksheets/sheet1.xml",
+                      '<?xml version="1.0" encoding="UTF-8"?>'
+                      '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'
+                      '<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>'
+                      "</sheetData></worksheet>",
+                  )
+              # 3. Minimal valid .docx
+              with zipfile.ZipFile(folder / "review_guide.docx", "w") as zf:
+                  zf.writestr(
+                      "word/document.xml",
+                      '<?xml version="1.0" encoding="UTF-8"?>'
+                      '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+                      "<w:body><w:p><w:r><w:t>자문사 정산 검토 기준서</w:t></w:r></w:p></w:body></w:document>",
+                  )
+              # 4. Minimal valid .hwpx
+              with zipfile.ZipFile(folder / "korean_form.hwpx", "w") as zf:
+                  zf.writestr(
+                      "Contents/section0.xml",
+                      '<?xml version="1.0" encoding="UTF-8"?>'
+                      '<hs:sec xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" '
+                      'xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph">'
+                      "<hp:p><hp:run><hp:t>월간 자문료 청구 내역서</hp:t></hp:run></hp:p>"
+                      "<hp:tbl><hp:tr><hp:tc><hp:p><hp:run><hp:t>구분</hp:t></hp:run></hp:p></hp:tc>"
+                      "<hp:tc><hp:p><hp:run><hp:t>청구금액</hp:t></hp:run></hp:p></hp:tc></hp:tr></hp:tbl>"
+                      "</hs:sec>",
+                  )
+
+
+          def main() -> None:
+              env_offline = dict(os.environ)
+              env_offline["UV_OFFLINE"] = "1"
+
+              # E2E 1/12: Factory Integrity (0 symlinks, 0 CRLF, 0 non-standard dirs, 8 skills mirrored)
+              ls_s = run([GIT_BIN, "-c", "core.quotePath=false", "ls-files", "-s"], cwd=REPO_ROOT).stdout
+              symlinks_git = [
+                  ln for ln in ls_s.splitlines() if ln.strip() and ln.split(None, 3)[0] == "120000"
+              ]
+              assert not symlinks_git, f"Git index symlinks found: {symlinks_git}"
+
+              tracked = [
+                  p.strip()
+                  for p in run([GIT_BIN, "-c", "core.quotePath=false", "ls-files"], cwd=REPO_ROOT).stdout.splitlines()
+                  if p.strip()
+              ]
+              for rel in tracked:
+                  fp = REPO_ROOT / rel
+                  assert not fp.is_symlink(), f"Symlink on disk: {rel}"
+                  raw = fp.read_bytes()
+                  if b"\x00" not in raw[:8192]:
+                      assert b"\r\n" not in raw, f"CRLF detected in {rel}"
+
+              assert (REPO_ROOT / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
+              for bad in (".agents/departments", "GEMINI.md", "scripts/desk.py"):
+                  assert not (REPO_ROOT / bad).exists(), f"Prohibited path exists: {bad}"
+              expected_skills = {
+                  "setup-desk",
+                  "explore-okf-knowledge",
+                  "manage-okf-knowledge",
+                  "voice-to-decision",
+                  "contract-labor-guard",
+                  "inbox-organizer",
+                  "hire-role",
+                  "cross-audit",
+              }
+              actual_skills = {p.name for p in (REPO_ROOT / ".agents" / "skills").iterdir() if p.is_dir()}
+              assert expected_skills.issubset(actual_skills), f"Missing skills: {expected_skills - actual_skills}"
+              print("[E2E 1/12 PASS] Factory integrity (0 symlinks, 0 CRLF, 8 skills mirrored, 0 forbidden paths)")
+
+              runner_temp_raw = os.environ.get("RUNNER_TEMP", "")
+              if runner_temp_raw and "appdata/local/temp" not in runner_temp_raw.replace("\\", "/").lower() and "/var/folders/" not in runner_temp_raw:
+                  base_tmp = Path(runner_temp_raw).resolve()
+              elif os.name != "nt":
+                  base_tmp = Path("/tmp").resolve()
+              else:
+                  base_tmp = (Path.home() / ".cache").resolve()
+              e2e_root = base_tmp / f"edesk-e2e-{os.getpid()}-{uuid.uuid4().hex[:8]}"
+              e2e_root.mkdir(parents=True, exist_ok=True)
+
+              try:
+                  # E2E 2/12: Zero-Outbound-Network (R-E1) positive + negative guard + --help exit 0 across all scripts
+                  all_scripts = [
+                      "scripts/check_desk.py",
+                      "scripts/sync_desk.py",
+                      "scripts/provision_desk.py",
+                      ".agents/skills/cross-audit/scripts/audit_desk.py",
+                      ".agents/skills/contract-labor-guard/scripts/check_redlines.py",
+                      ".agents/skills/inbox-organizer/scripts/ledger_upsert.py",
+                      ".agents/skills/voice-to-decision/scripts/extract_voice.py",
+                      ".agents/skills/hire-role/scripts/scan_folder_schema.py",
+                      ".agents/skills/hire-role/scripts/scaffold_role_skill.py",
+                      ".agents/skills/manage-okf-knowledge/scripts/validate_okf.py",
+                      ".agents/skills/explore-okf-knowledge/scripts/search_okf.py",
+                  ]
+                  for sc in all_scripts:
+                      run([UV_BIN, "run", "--no-cache", "--script", sc, "--help"], cwd=REPO_ROOT, env=env_offline)
+
+                  chk_json = json.loads(
+                      run(
+                          [UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py", "--json"],
+                          cwd=REPO_ROOT,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert chk_json["zero_outbound_network"]["status"] == "PASS"
+
+                  neg_r1 = e2e_root / "neg-r1"
+                  shutil.copytree(REPO_ROOT, neg_r1, ignore=shutil.ignore_patterns(".git"))
+                  (neg_r1 / "bad_net.py").write_text("import urllib.request\n", encoding="utf-8", newline="\n")
+                  (neg_r1 / "bad_sub.py").write_text("import subprocess\nsubprocess.run(['curl', 'https://example.com'])\n", encoding="utf-8", newline="\n")
+                  (neg_r1 / "bad_pip.py").write_text("import subprocess\nsubprocess.run(['pip', 'install', 'requests'])\n", encoding="utf-8", newline="\n")
+                  (neg_r1 / "bad_cdn.html").write_text(
+                      '<!doctype html><script src="https://example.com/a.js"></script>\n',
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  (neg_r1 / "bad_esm.html").write_text(
+                      '<!doctype html><script type="module">import x from "https://cdn.example/a.js";</script>\n',
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  (neg_r1 / "bad_style.css").write_text(
+                      "body { background: url(https://example.com/bg.png); }\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  neg_proc = run(
+                      [UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py", "--json"],
+                      cwd=neg_r1,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert neg_proc.returncode != 0
+                  neg_report = json.loads(neg_proc.stdout)
+                  assert neg_report["zero_outbound_network"]["status"] == "FAIL"
+                  assert len(neg_report["zero_outbound_network"]["issues"]) >= 6
+                  print("[E2E 2/12 PASS] Zero-Outbound-Network (R-E1) positive/negative AST/CSS/HTML & --help exit 0")
+
+                  # E2E 3/12: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
+                  ws_dir = e2e_root / "workspace"
+                  ws_dir.mkdir(parents=True, exist_ok=True)
+                  factory_clone = ws_dir / "executive-desk-template"
+                  run([GIT_BIN, "clone", REPO_ROOT.as_posix(), str(factory_clone)], cwd=ws_dir)
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py"], cwd=factory_clone, env=env_offline)
+
+                  empty_home = e2e_root / "clean-home"
+                  empty_home.mkdir(parents=True, exist_ok=True)
+                  clean_home_env = dict(env_offline)
+                  clean_home_env["HOME"] = str(empty_home)
+                  clean_home_env["GIT_CONFIG_NOSYSTEM"] = "1"
+                  clean_home_env["GIT_CONFIG_GLOBAL"] = str(empty_home / ".gitconfig-none")
+
+                  run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "ceo",
+                          "--owner",
+                          "박대표",
+                          "--company",
+                          "B2B <SaaS> · 임직원 25명",
+                          "--redlines",
+                          "선금 최소 30%, 검수 후 30일 이내 현금 지급, 원천 지재권 유보",
+                          "--high-value-krw",
+                          "50000000",
+                          "--track-slug",
+                          "q1-contracts",
+                          "--track-title",
+                          "1분기 계약·영업 파이프라인 총괄",
+                          "--track-summary",
+                          "1분기 용역 계약 독소조항 사전 점검 및 영업 파이프라인 검산 트랙",
+                          "--with-samples",
+                          "--date",
+                          "2026-12-15",
+                      ],
+                      cwd=factory_clone,
+                      env=clean_home_env,
+                  )
+
+                  assert run([GIT_BIN, "status", "--porcelain"], cwd=factory_clone).stdout.strip() == ""
+                  assert not (factory_clone / ".env").exists()
+
+                  ceo_desk = ws_dir / "ceo-desk"
+                  assert ceo_desk.is_dir()
+                  assert not (ceo_desk / "LICENSE").exists()
+                  assert not (ceo_desk / ".github").exists()
+                  assert not (ceo_desk / "scripts" / "provision_desk.py").exists()
+                  assert not (ceo_desk / ".agents" / "skills" / "setup-desk").exists()
+                  for check_f in (
+                      "AGENTS.md",
+                      "README.md",
+                      "00_빠른시작_가이드.html",
+                      "kb/references/company-profile.md",
+                  ):
+                      txt = (ceo_desk / check_f).read_text(encoding="utf-8")
+                      assert not re.search(r"<(?:DESK_SLUG|OWNER|OWNER_NAME|COMPANY|COMPANY_OVERVIEW|NEGOTIATION_REDLINES|HIGH_VALUE_KRW|PRIMARY_TRACK_|ISO_DATE|ACTIVE_SKILL_ROSTER_ROWS|PROFILE_)[A-Z0-9_]*>", txt), f"Unreplaced placeholder in {check_f}"
+                  assert "B2B <SaaS>" in (ceo_desk / "AGENTS.md").read_text(encoding="utf-8")
+                  # Verify atomic staging rollback leaves zero residue on failure
+                  bad_prov = run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "rollback-test",
+                          "--owner",
+                          "테스터",
+                          "--company",
+                          "테스트",
+                          "--date",
+                          "2026-99-99",
+                      ],
+                      cwd=factory_clone,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert bad_prov.returncode != 0 and not (ws_dir / "rollback-test-desk").exists()
+                  # Verify bracketed owner name passes OKF validation cleanly (R2-a regression)
+                  run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "bracket-owner",
+                          "--owner",
+                          "[대표] 김철수",
+                          "--company",
+                          "테스트 조직",
+                      ],
+                      cwd=factory_clone,
+                      env=clean_home_env,
+                  )
+                  bracket_desk = ws_dir / "bracket-owner-desk"
+                  assert (bracket_desk / "kb" / "references" / "company-profile.md").is_file()
+                  rmtree_force(bracket_desk)
+                  sample_inbox = ceo_desk / "inbox" / "체험샘플"
+                  assert len(list(sample_inbox.iterdir())) == 4
+                  assert run_bytes([GIT_BIN, "show", "HEAD:CLAUDE.md"], cwd=ceo_desk).stdout == b"@AGENTS.md\n"
+                  assert run([GIT_BIN, "status", "--porcelain"], cwd=ceo_desk).stdout.strip() == ""
+                  print("[E2E 3/12 PASS] Immutable Factory -> ../ceo-desk clean-HOME spawn with 4 samples")
+
+                  # E2E 4/12: Double-ZIP wrapper auto-escape, Downloads/OneDrive WARN, Temp/.zip hard block
+                  double_parent = e2e_root / "double-test" / "executive-desk-template-main"
+                  double_inner = double_parent / "executive-desk-template-main"
+                  shutil.copytree(factory_clone, double_inner, ignore=shutil.ignore_patterns(".git"))
+                  run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "escaped",
+                          "--owner",
+                          "이대표",
+                          "--company",
+                          "제조 · 40명",
+                      ],
+                      cwd=double_inner,
+                      env=env_offline,
+                  )
+                  assert (e2e_root / "double-test" / "escaped-desk").is_dir(), "Failed to auto-escape double ZIP wrapper"
+
+                  sim_trap = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              "scripts/check_desk.py",
+                              "--preflight",
+                              "--simulate-os",
+                              "windows",
+                              "--simulate-path",
+                              r"C:\Users\ceo\Downloads\OneDrive\executive-desk-template-main\executive-desk-template-main",
+                              "--json",
+                          ],
+                          cwd=factory_clone,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert {"double-zip-wrapper", "downloads-folder", "cloud-sync-folder"}.issubset(
+                      set(sim_trap["path_traps"]["traps"])
+                  )
+
+                  temp_zip_factory = e2e_root / "Temp1_executive-desk-template.zip" / "executive-desk-template"
+                  shutil.copytree(factory_clone, temp_zip_factory, ignore=shutil.ignore_patterns(".git"))
+                  blocked_temp = run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "bad-temp",
+                          "--owner",
+                          "김대표",
+                          "--company",
+                          "테스트",
+                      ],
+                      cwd=temp_zip_factory,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert blocked_temp.returncode != 0, "Temp/.zip preview spawn must fail non-zero"
+                  print("[E2E 4/12 PASS] Double-ZIP auto-escape, Downloads/OneDrive WARN & Temp/.zip hard block")
+
+                  # E2E 5/12: Gitless .zip fallback
+                  gitless_root = e2e_root / "gitless-area"
+                  gitless_factory = gitless_root / "executive-desk-template"
+                  shutil.copytree(factory_clone, gitless_factory, ignore=shutil.ignore_patterns(".git"))
+                  run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "gitless",
+                          "--owner",
+                          "정임원",
+                          "--company",
+                          "유통 · 15명",
+                          "--gitless",
+                      ],
+                      cwd=gitless_factory,
+                      env=env_offline,
+                  )
+                  gitless_desk = gitless_root / "gitless-desk"
+                  assert not (gitless_desk / ".git").exists()
+                  assert json.loads((gitless_desk / ".desk" / "mode.json").read_text(encoding="utf-8"))["gitless"] is True
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--check-only"], cwd=gitless_desk, env=env_offline)
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=gitless_desk, env=env_offline)
+                  print("[E2E 5/12 PASS] Gitless .zip provisioning, OS links & check_desk PASS")
+
+                  # E2E 6/12: Live OS-native skill & instruction link parity without sync_desk
+                  live_dir = ceo_desk / ".agents" / "skills" / "live-probe"
+                  live_dir.mkdir(parents=True, exist_ok=True)
+                  live_txt = "---\nname: live-probe\ndescription: live visibility test\n---\n# Probe\n"
+                  (live_dir / "SKILL.md").write_text(live_txt, encoding="utf-8", newline="\n")
+                  assert (ceo_desk / ".claude" / "skills" / "live-probe" / "SKILL.md").read_text(encoding="utf-8") == live_txt
+                  rmtree_force(live_dir)
+                  assert run([GIT_BIN, "status", "--porcelain"], cwd=ceo_desk).stdout.strip() == ""
+                  print("[E2E 6/12 PASS] OS-native live .claude/skills link parity & clean git status")
+
+                  # E2E 7/12: windows-fallback NTFS Junction/Hardlink, atomic heal, rollback guard, conflict, cp949
+                  run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          "scripts/provision_desk.py",
+                          "--slug",
+                          "winfb",
+                          "--owner",
+                          "최본부장",
+                          "--company",
+                          "물류 · 50명",
+                          "--link-strategy",
+                          "windows-fallback",
+                      ],
+                      cwd=factory_clone,
+                      env=env_offline,
+                  )
+                  winfb_desk = ws_dir / "winfb-desk"
+                  winfb_agents = winfb_desk / "AGENTS.md"
+                  winfb_claude = winfb_desk / "CLAUDE.md"
+                  assert not winfb_claude.is_symlink() and os.path.samefile(winfb_agents, winfb_claude)
+                  if os.name == "nt":
+                      assert is_ntfs_junction(winfb_desk / ".claude" / "skills")
+                  assert os.path.samefile(winfb_desk / ".claude" / "skills", winfb_desk / ".agents" / "skills")
+
+                  orig_agents = winfb_agents.read_text(encoding="utf-8")
+                  atomic_replace_text(winfb_claude, orig_agents + "\n<!-- atomic-edit -->\n")
+                  assert not os.path.samefile(winfb_agents, winfb_claude)
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--heal-links"], cwd=winfb_desk, env=env_offline)
+                  assert "<!-- atomic-edit -->" in winfb_agents.read_text(encoding="utf-8")
+                  assert os.path.samefile(winfb_agents, winfb_claude)
+
+                  winfb_agents.write_text(winfb_agents.read_text(encoding="utf-8") + "\n<!-- v2-marker -->\n", encoding="utf-8", newline="\n")
+                  run([GIT_BIN, "add", "AGENTS.md"], cwd=winfb_desk)
+                  run([GIT_BIN, "commit", "-m", "docs: v2 marker"], cwd=winfb_desk)
+                  run([GIT_BIN, "reset", "--hard", "HEAD~1"], cwd=winfb_desk)
+                  (winfb_desk / "exports" / "memos" / "note.md").write_text("# Note\n", encoding="utf-8", newline="\n")
+                  run([GIT_BIN, "add", "exports/memos/note.md"], cwd=winfb_desk)
+                  run([GIT_BIN, "commit", "-m", "docs: verify rollback guard"], cwd=winfb_desk)
+                  assert "<!-- v2-marker -->" not in winfb_agents.read_text(encoding="utf-8")
+                  assert os.path.samefile(winfb_agents, winfb_claude)
+
+                  base_rb = winfb_agents.read_text(encoding="utf-8")
+                  atomic_replace_text(winfb_agents, base_rb + "\n<!-- c-agents -->\n")
+                  atomic_replace_text(winfb_claude, base_rb + "\n<!-- c-claude -->\n")
+                  c_proc = run(
+                      [UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--heal-links"],
+                      cwd=winfb_desk,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert c_proc.returncode != 0 and "[CONFLICT]" in (c_proc.stderr + c_proc.stdout)
+
+                  env_cp949 = {k: v for k, v in env_offline.items() if k != "PYTHONUTF8"}
+                  env_cp949["PYTHONIOENCODING"] = "cp949"
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=ceo_desk, env=env_cp949)
+                  print("[E2E 7/12 PASS] windows-fallback hardlink/junction, heal, rollback guard, conflict & cp949")
+
+                  # E2E 8/12: voice-to-decision real offline parsing (.m4a tsrp & .txt)
+                  m4a_out = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              ".agents/skills/voice-to-decision/scripts/extract_voice.py",
+                              "inbox/체험샘플/샘플_통화메모_아이폰녹음.m4a",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert m4a_out["status"] == "ok" and m4a_out["source_type"] == "apple_tsrp"
+                  assert m4a_out["utterance_count"] == 5, m4a_out
+
+                  txt_out = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              ".agents/skills/voice-to-decision/scripts/extract_voice.py",
+                              "inbox/체험샘플/샘플_경영회의_녹취록.txt",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert txt_out["status"] == "ok" and txt_out["source_type"] == "transcript_text"
+                  assert txt_out["utterance_count"] >= 10, txt_out
+                  print("[E2E 8/12 PASS] voice-to-decision real .m4a tsrp (5 utterances) & .txt parsing")
+
+                  # E2E 9/12: contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% calc & disclaimer check
+                  clg_script = ".agents/skills/contract-labor-guard/scripts/check_redlines.py"
+                  toxic_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              clg_script,
+                              "--file",
+                              "inbox/체험샘플/샘플_용역계약서_독소조항포함.md",
+                              "--profile",
+                              "kb/references/company-profile.md",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert toxic_res["verdict"] == "REVIEW_REQUIRED", toxic_res
+                  assert toxic_res["findings_count"] >= 5, toxic_res
+                  found_ids = {f["clause_id"] for f in toxic_res["findings"]}
+                  assert {"C01", "C02", "C03", "C04", "C05", "C07"}.issubset(found_ids), found_ids
+
+                  sha_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              clg_script,
+                              "--text",
+                              "신규 투자 유치를 위한 주주간계약(SHA) 및 신주인수계약 초안 검토 요청. 총 투자금 금 육천만원정(₩60,000,000).",
+                              "--brief-dir",
+                              "exports/briefs",
+                              "--date",
+                              "2026-12-15",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert sha_res["verdict"] == "STOP_ESCALATE" and sha_res["specialist"] == "lawyer"
+                  assert sha_res["detected_contract_krw"] == 60000000, sha_res
+                  brief_file = Path(sha_res["brief_path"])
+                  assert brief_file.is_file()
+                  run(
+                      [UV_BIN, "run", "--no-cache", "--script", clg_script, "--verify-disclaimer", str(brief_file)],
+                      cwd=ceo_desk,
+                      env=env_offline,
+                  )
+
+                  # SHA-256 hash string must NOT trigger shareholder agreement false positive
+                  benign_sha256 = json.loads(
+                      run(
+                          [UV_BIN, "run", "--no-cache", "--script", clg_script, "--text", "보안 기준: 비밀번호는 SHA-256 해시로 저장하며 선금 30%, 검수 후 14일 지급한다."],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert benign_sha256["verdict"] == "PASS", benign_sha256
+
+                  labor_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              clg_script,
+                              "--text",
+                              "직원을 해고하려고 합니다. 절차를 알려주세요.",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert labor_res["verdict"] == "STOP_ESCALATE" and labor_res["specialist"] == "labor-attorney"
+
+                  tax_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              clg_script,
+                              "--text",
+                              "국세청 세무조사 통지를 받았습니다. 대응 방향 검토 요청드립니다.",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert tax_res["verdict"] == "STOP_ESCALATE" and tax_res["specialist"] == "tax-accountant"
+
+                  calc33 = json.loads(
+                      run(
+                          [UV_BIN, "run", "--no-cache", "--script", clg_script, "--calc-33", "3000000"],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert calc33["income_tax_krw"] == 90000 and calc33["local_tax_krw"] == 9000
+                  assert calc33["net_pay_krw"] == 2901000
+                  print("[E2E 9/12 PASS] contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% & disclaimer")
+
+                  # E2E 10/12: inbox-organizer Primary-Key Upsert, lock staging, migrate-columns & HTML dashboard
+                  org_script = ".agents/skills/inbox-organizer/scripts/ledger_upsert.py"
+                  crm_csv = ceo_desk / "workspace" / "crm" / "sales-pipeline.csv"
+                  shutil.copyfile(ceo_desk / "inbox" / "체험샘플" / "샘플_영업파이프라인_원장.csv", crm_csv)
+
+                  up1 = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              org_script,
+                              "upsert",
+                              "--csv",
+                              str(crm_csv),
+                              "--key",
+                              "deal_id",
+                              "--row-json",
+                              json.dumps({"deal_id": "DEAL-2026-003", "stage": "계약체결", "signed": True, "stale_days": 0}),
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert up1["action"] == "updated" and up1["row_count"] == 5
+
+                  bad_vat = run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          org_script,
+                          "upsert",
+                          "--csv",
+                          str(crm_csv),
+                          "--key",
+                          "deal_id",
+                          "--row-json",
+                          json.dumps({"deal_id": "DEAL-2026-999", "supply_krw": 10000000, "vat_krw": 500000}),
+                      ],
+                      cwd=ceo_desk,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert bad_vat.returncode != 0
+
+                  # Chained locked upserts must preserve prior staged change + neutralize CSV formula injection
+                  lock_res1 = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              org_script,
+                              "upsert",
+                              "--csv",
+                              str(crm_csv),
+                              "--key",
+                              "deal_id",
+                              "--row-json",
+                              json.dumps({"deal_id": "DEAL-2026-006", "client_name": "=CMD|' /C calc'!A0", "supply_krw": 10000000}),
+                              "--simulate-lock",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert lock_res1["status"] == "locked_staged" and Path(lock_res1["pending_path"]).is_file()
+                  lock_res2 = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              org_script,
+                              "upsert",
+                              "--csv",
+                              str(crm_csv),
+                              "--key",
+                              "deal_id",
+                              "--row-json",
+                              json.dumps({"deal_id": "DEAL-2026-007", "client_name": "(주)연속잠금", "supply_krw": 5000000}),
+                              "--simulate-lock",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert lock_res2["merged_from_pending"] is True and lock_res2["row_count"] == 7
+                  pend_path = Path(lock_res2["pending_path"])
+                  pend_meta = pend_path.parent / f"{crm_csv.stem}.pending.meta.json"
+                  assert pend_meta.is_file(), "Missing .pending.meta.json sidecar"
+                  pend_txt = pend_path.read_text(encoding="utf-8-sig")
+                  assert "'=CMD|" in pend_txt, "CSV formula injection was not neutralized!"
+
+                  # R2-1 regression: simulate Excel saving an edit to main CSV while .pending.csv exists -> must FAIL with [CONFLICT]
+                  orig_crm_bytes = crm_csv.read_bytes()
+                  crm_csv.write_bytes(orig_crm_bytes.replace("선금 40% 입금 완료".encode("utf-8"), "EXCEL_USER_EDIT".encode("utf-8")))
+                  conflict_up = run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          org_script,
+                          "upsert",
+                          "--csv",
+                          str(crm_csv),
+                          "--key",
+                          "deal_id",
+                          "--row-json",
+                          json.dumps({"deal_id": "DEAL-2026-008", "client_name": "(주)충돌차단", "supply_krw": 1000000}),
+                      ],
+                      cwd=ceo_desk,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert conflict_up.returncode != 0 and "[CONFLICT]" in conflict_up.stderr
+                  assert "EXCEL_USER_EDIT" in crm_csv.read_text(encoding="utf-8-sig"), "Excel edit was overwritten!"
+                  conflict_dash = run(
+                      [
+                          UV_BIN,
+                          "run",
+                          "--no-cache",
+                          "--script",
+                          org_script,
+                          "dashboard",
+                          "--csv",
+                          str(crm_csv),
+                          "--out",
+                          str(ceo_desk / "exports" / "dashboards" / "should-not-exist.html"),
+                      ],
+                      cwd=ceo_desk,
+                      env=env_offline,
+                      expect_ok=False,
+                  )
+                  assert conflict_dash.returncode != 0 and "[CONFLICT]" in conflict_dash.stderr
+                  crm_csv.write_bytes(orig_crm_bytes)
+                  pend_path.unlink()
+                  pend_meta.unlink()
+
+                  mig_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              org_script,
+                              "migrate-columns",
+                              "--csv",
+                              str(crm_csv),
+                              "--add-columns",
+                              "priority,next_step",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert mig_res["rows_preserved"] == 5 and "priority" in mig_res["columns"]
+
+                  dash_html = ceo_desk / "exports" / "dashboards" / "sales-dashboard.html"
+                  dash_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              org_script,
+                              "dashboard",
+                              "--csv",
+                              str(crm_csv),
+                              "--out",
+                              str(dash_html),
+                              "--as-of",
+                              "2026-12-15",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert dash_res["confirmed_count"] == 3 and dash_res["pipeline_count"] == 2
+                  assert dash_res["confirmed_supply_krw"] == 103000000 and dash_res["pipeline_supply_krw"] == 46000000
+                  assert dash_res["stale_deal_count"] == 1 and dash_res["expiring_contract_count"] == 1
+                  assert dash_html.is_file()
+                  print("[E2E 10/12 PASS] inbox-organizer PK upsert, lock staging, lossless migrate & offline HTML dashboard")
+
+                  # E2E 11/12: hire-role read-only folder scan (.csv/.xlsx/.docx/.hwpx) & dynamic role-advisory skill
+                  legacy_dir = e2e_root / "legacy-company-docs"
+                  create_fixture_office_files(legacy_dir)
+                  scan_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              ".agents/skills/hire-role/scripts/scan_folder_schema.py",
+                              "--path",
+                              str(legacy_dir),
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert scan_res["read_only_verified"] is True and scan_res["mutations_detected"] == 0
+                  schema_types = {s["type"] for s in scan_res["schemas"]}
+                  assert {"csv", "xlsx", "docx", "hwpx"}.issubset(schema_types), schema_types
+
+                  scaf_res = json.loads(
+                      run(
+                          [
+                              UV_BIN,
+                              "run",
+                              "--no-cache",
+                              "--script",
+                              ".agents/skills/hire-role/scripts/scaffold_role_skill.py",
+                              "--slug",
+                              "advisory",
+                              "--title",
+                              "월간 자문사 정산 담당",
+                              "--summary",
+                              "월간 자문사 청구서 대조 및 부가세 10% 검산 전담 AI 직무",
+                              "--inputs",
+                              "inbox/ 자문사 청구서(.csv/.xlsx/.hwpx)",
+                              "--steps",
+                              "1) 계약 단가 대조 2) 부가세 10% 검산",
+                              "--stop-conditions",
+                              "단가 초과 청구 또는 세금계산서 누락 시 즉시 보고",
+                              "--deliverables",
+                              "workspace/operations/advisory-ledger.csv",
+                              "--learned-columns",
+                              "vendor_name,month,supply_krw,vat_krw",
+                              "--date",
+                              "2026-12-15",
+                          ],
+                          cwd=ceo_desk,
+                          env=env_offline,
+                      ).stdout
+                  )
+                  assert scaf_res["claude_skill_visible"] is True and scaf_res["okf_valid"] is True
+                  assert (ceo_desk / ".claude" / "skills" / "role-advisory" / "SKILL.md").is_file()
+                  assert "role-advisory" in (ceo_desk / "kb" / "references" / "company-profile.md").read_text(encoding="utf-8")
+                  print("[E2E 11/12 PASS] hire-role read-only .csv/.xlsx/.docx/.hwpx scan & live role-advisory skill")
+
+                  # E2E 12/12: cross-audit (No MISSING_WORKLOG + 6 violation traps), pre-commit, pre-push & 2nd-PC clone
+                  audit_script = ".agents/skills/cross-audit/scripts/audit_desk.py"
+                  # Clean pass even with no daily worklog for a later date
+                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline)
+
+                  # Optional local MCP token rendered into untracked 0600 configs must PASS audit_desk.py,
+                  # while force-staging .mcp.json in Git index must FAIL audit_desk.py.
+                  env_p = ceo_desk / ".env"
+                  orig_env = env_p.read_text(encoding="utf-8")
+                  dummy_mcp_tok = "ntn" + "_" + "e2e_optional_local_token_987654"
+                  env_p.write_text(orig_env + f'\nNOTION_MCP_TOKEN="{dummy_mcp_tok}"\n', encoding="utf-8", newline="\n")
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py"], cwd=ceo_desk, env=env_offline)
+                  for gen_mcp in (".mcp.json", ".agents/mcp_config.json", ".codex/config.toml"):
+                      assert (ceo_desk / gen_mcp).is_file(), f"Expected generated local MCP config: {gen_mcp}"
+                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline)
+                  run([GIT_BIN, "add", "-f", ".mcp.json"], cwd=ceo_desk)
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  run([GIT_BIN, "reset", "-q", "HEAD", "--", ".mcp.json"], cwd=ceo_desk)
+                  for gen_mcp in (".mcp.json", ".agents/mcp_config.json", ".codex/config.toml"):
+                      (ceo_desk / gen_mcp).unlink()
+                  env_p.write_text(orig_env, encoding="utf-8", newline="\n")
+
+                  # Violation 1: Korean RRN with Hangul particle (C-1 regression) + CP949 CSV PII (M-9 regression)
+                  bad_rrn = ceo_desk / "exports" / "memos" / "bad-rrn.md"
+                  bad_rrn.write_text("주민번호" + "900101" + "-" + "1234567" + "입니다\n", encoding="utf-8", newline="\n")
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  bad_rrn.unlink()
+
+                  bad_cp949 = ceo_desk / "exports" / "memos" / "bad-cp949.csv"
+                  bad_cp949.write_bytes(("이름,연락처\n홍길동,연락처" + "010-" + "2345-6789" + "로\n").encode("cp949"))
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  bad_cp949.unlink()
+
+                  # Violation 2: .env secret literal leak
+                  dummy_sec = "EXEC_SECRET_E2E_99887766"
+                  env_p.write_text(orig_env + f'\nTEST_SECRET="{dummy_sec}"\n', encoding="utf-8", newline="\n")
+                  leak_p = ceo_desk / "exports" / "memos" / "leak.md"
+                  leak_p.write_text(f"leaked={dummy_sec}\n", encoding="utf-8", newline="\n")
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  leak_p.unlink()
+                  env_p.write_text(orig_env, encoding="utf-8", newline="\n")
+
+                  # Violation 3: Real unmasked Korean mobile
+                  bad_mob = ceo_desk / "exports" / "memos" / "bad-mob.md"
+                  bad_mob.write_text("phone=" + "010-" + "9876-5432" + "\n", encoding="utf-8", newline="\n")
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  bad_mob.unlink()
+
+                  # Violation 4: Contract review missing disclaimer
+                  bad_disc = ceo_desk / "workspace" / "contracts" / "review-no-banner.md"
+                  bad_disc.write_text("# 계약 검토\n문제 없음\n", encoding="utf-8", newline="\n")
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  bad_disc.unlink()
+
+                  # Violation 5: CSV VAT mismatch
+                  bad_csv = ceo_desk / "workspace" / "crm" / "bad-vat.csv"
+                  bad_csv.write_bytes(b"\xef\xbb\xbf" + "deal_id,supply_krw,vat_krw,total_krw\nD-1,1000000,50000,1050000\n".encode("utf-8"))
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  bad_csv.unlink()
+
+                  # Violation 6: Non-standard .agents/departments/
+                  bad_dept = ceo_desk / ".agents" / "departments"
+                  bad_dept.mkdir(parents=True, exist_ok=True)
+                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  rmtree_force(bad_dept)
+
+                  # Clean commit succeeds without daily worklog (No MISSING_WORKLOG)
+                  run([GIT_BIN, "add", "-A"], cwd=ceo_desk)
+                  run([GIT_BIN, "commit", "-m", "feat: add role-advisory and specialist brief"], cwd=ceo_desk)
+
+                  # pre-push blocks *executive-desk-template*, allows private bare repo & 2nd-PC clone
+                  remotes_dir = e2e_root / "remotes"
+                  remotes_dir.mkdir(parents=True, exist_ok=True)
+                  tmpl_bare = remotes_dir / "executive-desk-template.git"
+                  priv_bare = remotes_dir / "ceo-private-desk.git"
+                  run([GIT_BIN, "init", "--bare", "-b", "main", str(tmpl_bare)], cwd=remotes_dir)
+                  run([GIT_BIN, "init", "--bare", "-b", "main", str(priv_bare)], cwd=remotes_dir)
+
+                  clean_push_env = {k: v for k, v in env_offline.items() if k != "ALLOW_TEMPLATE_RELEASE_PUSH"}
+                  run([GIT_BIN, "remote", "add", "upstream", tmpl_bare.as_posix()], cwd=ceo_desk)
+                  blocked_push = run([GIT_BIN, "push", "upstream", "main"], cwd=ceo_desk, env=clean_push_env, expect_ok=False)
+                  assert blocked_push.returncode != 0 and "MaskitSec Push Guard" in (blocked_push.stderr + blocked_push.stdout)
+                  run([GIT_BIN, "remote", "remove", "upstream"], cwd=ceo_desk)
+
+                  run([GIT_BIN, "remote", "add", "origin", priv_bare.as_posix()], cwd=ceo_desk)
+                  run([GIT_BIN, "push", "-u", "origin", "main"], cwd=ceo_desk, env=clean_push_env)
+
+                  second_pc = e2e_root / "second-pc" / "ceo-desk"
+                  second_pc.parent.mkdir(parents=True, exist_ok=True)
+                  run([GIT_BIN, "clone", "-b", "main", priv_bare.as_posix(), str(second_pc)], cwd=second_pc.parent)
+                  assert not (second_pc / "CLAUDE.md").is_symlink()
+                  assert (second_pc / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--init"], cwd=second_pc, env=env_offline)
+                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=second_pc, env=env_offline)
+                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=second_pc, env=env_offline)
+                  print("[E2E 12/12 PASS] cross-audit 6 traps, No MISSING_WORKLOG, pre-push guard & 2nd-PC clone")
+              finally:
+                  rmtree_force(e2e_root)
+
+
+          if __name__ == "__main__":
+              main()
+              print("=== ALL 12 CROSS-OS & DOMAIN E2E CHECKS PASSED ===")
+          PY

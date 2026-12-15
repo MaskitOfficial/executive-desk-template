@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>3분 만에 시작하는 경영진 AI 비서실 — executive-desk-template v1.0.0</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #dbe3ee;
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --primary-soft: #eff6ff;
+      --ok-bg: #ecfdf5;
+      --ok-border: #10b981;
+      --ok-ink: #065f46;
+      --warn-bg: #fffbeb;
+      --warn-border: #f59e0b;
+      --warn-ink: #92400e;
+      --danger-bg: #fef2f2;
+      --danger-border: #ef4444;
+      --danger-ink: #991b1b;
+      --radius: 14px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 28px 18px 64px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", sans-serif;
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 980px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 32px 30px;
+      box-shadow: var(--shadow);
+      margin-bottom: 24px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+      letter-spacing: 0.01em;
+    }
+
+    .hero h1 {
+      margin: 0 0 10px;
+      font-size: 28px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 15px;
+      color: #dbeafe;
+      max-width: 760px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card p.lead {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14.5px;
+    }
+
+    .path-box {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 10px;
+      padding: 14px 16px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+      font-size: 13.5px;
+      word-break: break-all;
+      margin-bottom: 12px;
+      border: 1px solid #334155;
+    }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease, transform 0.08s ease;
+    }
+
+    button:active {
+      transform: translateY(1px);
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover {
+      background: var(--primary-dark);
+    }
+
+    .btn-secondary {
+      background: var(--surface-alt);
+      color: var(--ink);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover {
+      background: #e2e8f0;
+    }
+
+    .btn-small {
+      padding: 7px 12px;
+      font-size: 13px;
+    }
+
+    .copy-feedback {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ok-ink);
+      min-height: 20px;
+    }
+
+    .banner-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .banner {
+      border-radius: 11px;
+      padding: 14px 16px;
+      border-left: 5px solid;
+      font-size: 14px;
+    }
+
+    .banner strong {
+      display: block;
+      margin-bottom: 4px;
+      font-size: 14.5px;
+    }
+
+    .banner.danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: var(--danger-ink);
+    }
+
+    .banner.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-ink);
+    }
+
+    .banner.ok {
+      background: var(--ok-bg);
+      border-color: var(--ok-border);
+      color: var(--ok-ink);
+    }
+
+    .compare-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-top: 10px;
+    }
+
+    .folder-box {
+      border-radius: 12px;
+      padding: 18px;
+      border: 2px solid;
+    }
+
+    .folder-box.bad {
+      background: var(--danger-bg);
+      border-color: #fca5a5;
+    }
+
+    .folder-box.good {
+      background: var(--ok-bg);
+      border-color: #6ee7b7;
+    }
+
+    .folder-box h3 {
+      margin: 0 0 10px;
+      font-size: 16px;
+    }
+
+    .tree {
+      margin: 0;
+      padding: 12px 14px;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 8px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      line-height: 1.55;
+      overflow-x: auto;
+      white-space: pre;
+      color: var(--ink);
+    }
+
+    .steps-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin-top: 12px;
+    }
+
+    .step-card {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+
+    .step-num {
+      display: inline-block;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+    }
+
+    .step-card h3 {
+      margin: 0 0 6px;
+      font-size: 16px;
+    }
+
+    .step-card p {
+      margin: 0;
+      font-size: 13.5px;
+      color: var(--muted);
+    }
+
+    .hello-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--primary-soft);
+      border: 1px solid #bfdbfe;
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-top: 16px;
+    }
+
+    .hello-phrase {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--primary-dark);
+    }
+
+    .prompt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .prompt-item {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 15px 16px;
+      background: #fafcff;
+    }
+
+    .prompt-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .prompt-title {
+      font-weight: 800;
+      font-size: 15px;
+      color: var(--ink);
+    }
+
+    .prompt-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #e0e7ff;
+      color: #3730a3;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
+    .prompt-text {
+      margin: 0;
+      font-size: 14px;
+      color: #1e293b;
+      background: #ffffff;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 28px;
+    }
+
+    .footer a {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .footer a:hover {
+      text-decoration: underline;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badges">
+        <span class="badge">MaskitOfficial / executive-desk-template v1.0.0</span>
+        <span class="badge">외부 서버 통신 0% 순수 로컬</span>
+        <span class="badge">Antigravity · Codex · Claude Code 표준</span>
+      </div>
+      <h1>3분 만에 시작하는 경영진 AI 비서실</h1>
+      <p>
+        터미널 명령어를 외울 필요가 없습니다. 지금 열려 있는 폴더 경로를 확인하고 복사한 뒤,
+        AI 에이전트에서 폴더를 열어 <strong>"안녕"</strong> 한 마디만 입력하면
+        대표님 전용 독립 비서실(<code>../&lt;이름&gt;-desk</code>)이 자동으로 준비됩니다.
+      </p>
+    </header>
+
+    <!-- 1. 현재 폴더 경로 자동 진단 및 복사 -->
+    <section class="card" id="path-card">
+      <h2>1. 현재 폴더 위치 자동 진단 &amp; 1클릭 경로 복사</h2>
+      <p class="lead">
+        화면 공유·세미나 시연 중 PC 계정명이 노출되지 않도록 화면에는 기본적으로 계정명을 <code>***</code>로 가려 표시합니다.
+        <strong>[현재 폴더 정확한 경로 복사]</strong>를 누르면 실제 경로 전체가 클립보드에 복사됩니다.
+      </p>
+
+      <div class="path-box" id="folder-path-display">경로를 분석하는 중입니다...</div>
+
+      <div class="btn-row">
+        <button type="button" class="btn-primary" id="btn-copy-path">현재 폴더 정확한 경로 복사</button>
+        <button type="button" class="btn-secondary" id="btn-toggle-mask">계정명 표시하기</button>
+        <span class="copy-feedback" id="path-copy-status" aria-live="polite"></span>
+      </div>
+
+      <div class="banner-list" id="warning-banners"></div>
+    </section>
+
+    <!-- 2. 바깥 껍데기 vs 진짜 안쪽 폴더 -->
+    <section class="card">
+      <h2>2. 꼭 확인하세요: 바깥 껍데기 폴더 vs 진짜 안쪽 폴더</h2>
+      <p class="lead">
+        Windows에서 ZIP 파일에 우클릭 → <strong>[모두 압축 풀기]</strong>를 하면 같은 이름의 폴더가 2겹으로 생기는 경우가 많습니다.
+        AI 에이전트에서는 반드시 <strong><code>AGENTS.md</code>와 이 가이드 파일이 바로 보이는 안쪽 폴더</strong>를 열어야 합니다.
+      </p>
+
+      <div class="compare-grid">
+        <div class="folder-box bad">
+          <h3>❌ 바깥 껍데기 폴더 (열면 안 되는 곳)</h3>
+          <pre class="tree">C:\workspace\executive-desk-template-main\
+└── executive-desk-template-main\   &lt;-- 폴더 하나만 덩그러니 보임</pre>
+          <p style="margin: 10px 0 0; font-size: 13px; color: #991b1b;">
+            이 바깥 폴더를 열면 에이전트가 <code>AGENTS.md</code>를 찾지 못해 자동 셋업이 시작되지 않습니다.
+          </p>
+        </div>
+        <div class="folder-box good">
+          <h3>✅ 진짜 안쪽 폴더 (에이전트에서 열어야 하는 곳)</h3>
+          <pre class="tree">C:\workspace\executive-desk-template\
+├── 00_3분만에_시작하는_법.html   &lt;-- 지금 보고 있는 파일
+├── AGENTS.md                     &lt;-- 에이전트 시작 지침
+├── CLAUDE.md
+├── samples\                      &lt;-- 체험용 샘플 파일 4종
+└── scripts\</pre>
+          <p style="margin: 10px 0 0; font-size: 13px; color: #065f46;">
+            이 폴더를 열어야 <strong>"안녕"</strong> 입력 즉시 3막 온보딩이 실행됩니다.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 3단계 시작 흐름 -->
+    <section class="card">
+      <h2>3. 3단계로 나만의 비서실 만들기 (원본 템플릿 0바이트 변경)</h2>
+      <div class="steps-grid">
+        <div class="step-card">
+          <span class="step-num">STEP 1</span>
+          <h3>진짜 안쪽 폴더 열기</h3>
+          <p>
+            <strong>Antigravity · VS Code</strong>는 상단 메뉴 <strong>File → Open Folder...</strong>,
+            <strong>Claude · Codex 앱</strong>은 <strong>폴더 열기/선택 버튼</strong>을 누른 뒤
+            복사한 경로를 붙여넣어 엽니다.<br>
+            <span style="font-size: 12px;">(Windows: 주소창 클릭 → <code>Ctrl+V, Enter</code> · macOS: <code>Cmd+Shift+G</code> → <code>Cmd+V, Enter</code>)</span>
+          </p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">STEP 2</span>
+          <h3>"안녕" 입력 → 새 비서실 생성</h3>
+          <p>
+            채팅창에 <strong>안녕</strong>을 입력하고 4가지 짧은 질문(폴더명, 회사 한 줄 소개, 협상 레드라인, 1순위 현안)에 답하면
+            상위 안전 폴더에 <code>../&lt;이름&gt;-desk</code>가 자동 생성됩니다.
+          </p>
+        </div>
+        <div class="step-card">
+          <span class="step-num">STEP 3</span>
+          <h3>새 폴더로 세션 전환</h3>
+          <p>
+            생성 완료 안내가 나오면 현재 템플릿 창을 닫고,
+            완료 안내 박스에 표시된 <strong>새 비서실 경로</strong>를 다시 열어 실무를 시작합니다.
+          </p>
+        </div>
+      </div>
+
+      <div class="hello-bar">
+        <div>
+          <div style="font-size: 12.5px; color: #1e40af; font-weight: 700;">템플릿 폴더를 연 직후 첫 마디</div>
+          <div class="hello-phrase">안녕</div>
+        </div>
+        <button type="button" class="btn-primary" data-copy="안녕">「안녕」 복사하기</button>
+      </div>
+    </section>
+
+    <!-- 4. 첫날 바로 써보는 경영진 5대 프롬프트 -->
+    <section class="card">
+      <h2>4. 새 비서실(<code>../&lt;이름&gt;-desk</code>)에서 첫날 바로 써보는 5대 프롬프트</h2>
+      <p class="lead">
+        온보딩 때 <strong>체험 샘플 포함</strong>을 선택하시면 <code>inbox/체험샘플/</code>에 가상 계약서·아이폰 통화녹음·회의 녹취록·영업 원장이 함께 준비됩니다.
+        아래 버튼을 눌러 복사한 뒤 새 비서실 채팅창에 바로 붙여넣어 보세요.<br>
+        <span style="font-size: 12.5px;">※ 참고: <code>샘플_통화메모_아이폰녹음.m4a</code>는 저장소 경량화를 위해 오디오 트랙 없이 Apple 음성메모 대본 아톰(<code>tsrp</code>)만 담은 테스트 샘플이므로, 일반 음악 플레이어에서는 소리가 나지 않지만 AI 참모 스크립트가 대본을 정상 추출합니다.</span>
+      </p>
+
+      <div class="prompt-list">
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">① 통화·회의 녹음 → 의사결정 &amp; 지시문 <span class="prompt-tag">voice-to-decision</span></div>
+            <button type="button" class="btn-secondary btn-small" data-copy="inbox/체험샘플/ 에 있는 통화 녹음(.m4a)과 경영회의 녹취록(.txt)을 분석해서 ① 확정된 의사결정, ② 담당자별 실행 지시문 초안, ③ 내가 직접 확인해야 할 미결 사항 3가지로 정리해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">inbox/체험샘플/ 에 있는 통화 녹음(.m4a)과 경영회의 녹취록(.txt)을 분석해서 ① 확정된 의사결정, ② 담당자별 실행 지시문 초안, ③ 내가 직접 확인해야 할 미결 사항 3가지로 정리해 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">② 계약서 10대 독소조항 &amp; 노무 사전 점검 <span class="prompt-tag">contract-labor-guard</span></div>
+            <button type="button" class="btn-secondary btn-small" data-copy="inbox/체험샘플/샘플_용역계약서_독소조항포함.md 를 우리 회사 협상 레드라인 기준으로 검토해서 독소조항, 위험 등급, 거래처 수정 협의 메일 초안을 작성해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">inbox/체험샘플/샘플_용역계약서_독소조항포함.md 를 우리 회사 협상 레드라인 기준으로 검토해서 독소조항, 위험 등급, 거래처 수정 협의 메일 초안을 작성해 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">③ 영업 파이프라인 원장 정리 &amp; 경영 대시보드 <span class="prompt-tag">inbox-organizer</span></div>
+            <button type="button" class="btn-secondary btn-small" data-copy="inbox/체험샘플/샘플_영업파이프라인_원장.csv 를 중복 없이 영업 원장으로 정리하고, 확정 계약액과 미서명 파이프라인이 분리 검산된 오프라인 HTML 경영 대시보드를 만들어 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">inbox/체험샘플/샘플_영업파이프라인_원장.csv 를 중복 없이 영업 원장으로 정리하고, 확정 계약액과 미서명 파이프라인이 분리 검산된 오프라인 HTML 경영 대시보드를 만들어 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">④ 우리 회사 맞춤 AI 참모 직무 채용 <span class="prompt-tag">hire-role</span></div>
+            <button type="button" class="btn-secondary btn-small" data-copy="우리 회사 반복 업무를 전담할 새 AI 참모 직무를 하나 채용하고 싶어. 기존 자료 폴더를 읽기 전용으로 먼저 살펴본 뒤 4요소 업무매뉴얼을 표준 스킬로 만들어 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">우리 회사 반복 업무를 전담할 새 AI 참모 직무를 하나 채용하고 싶어. 기존 자료 폴더를 읽기 전용으로 먼저 살펴본 뒤 4요소 업무매뉴얼을 표준 스킬로 만들어 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">⑤ 독립 교차 감사 &amp; 보안·수식 안전 점검 <span class="prompt-tag">cross-audit</span></div>
+            <button type="button" class="btn-secondary btn-small" data-copy="지금까지 작성된 산출물과 원장에 레드라인 이탈, 부가세·합계 수식 오차, AI 면책 고지 누락이나 개인정보·시크릿 노출 위험이 없는지 교차 감사(cross-audit)를 실행해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">지금까지 작성된 산출물과 원장에 레드라인 이탈, 부가세·합계 수식 오차, AI 면책 고지 누락이나 개인정보·시크릿 노출 위험이 없는지 교차 감사(cross-audit)를 실행해 줘.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <p>
+        본 가이드는 100% 오프라인 자급자족 HTML로 외부 서버에 어떤 정보도 전송하지 않습니다.<br>
+        공개 AX 실무 교본 <a href="https://ax.maskit.co.kr/handbook/" target="_blank" rel="noopener noreferrer">『AI에게 일 맡기는 법』</a> ·
+        실무자 워크샵 <a href="https://github.com/MaskitOfficial/workshop-desk-template" target="_blank" rel="noopener noreferrer">workshop-desk-template</a> ·
+        기업 AX 문의 <a href="https://maskit.co.kr" target="_blank" rel="noopener noreferrer">maskit.co.kr</a>
+      </p>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var showRealUser = false;
+      var realFolderPath = "";
+      var maskedFolderPath = "";
+      var isWindowsPath = false;
+
+      function safeDecode(raw) {
+        try {
+          return decodeURIComponent(raw);
+        } catch (e) {
+          return raw;
+        }
+      }
+
+      function inspectCurrentFolder() {
+        var href = window.location.href || "";
+        var proto = window.location.protocol || "";
+        var pathStr = "";
+
+        if (proto === "file:") {
+          var withoutScheme = href.replace(/^file:\/\//i, "");
+          var hashIdx = withoutScheme.indexOf("#");
+          if (hashIdx !== -1) withoutScheme = withoutScheme.slice(0, hashIdx);
+          var queryIdx = withoutScheme.indexOf("?");
+          if (queryIdx !== -1) withoutScheme = withoutScheme.slice(0, queryIdx);
+
+          if (/^localhost\//i.test(withoutScheme)) {
+            withoutScheme = withoutScheme.slice("localhost".length);
+          }
+
+          var decoded = safeDecode(withoutScheme);
+          if (/^\/[A-Za-z]:\//.test(decoded)) {
+            isWindowsPath = true;
+            pathStr = decoded.slice(1).replace(/\//g, "\\");
+          } else if (/^[A-Za-z]:\//.test(decoded)) {
+            isWindowsPath = true;
+            pathStr = decoded.replace(/\//g, "\\");
+          } else if (!decoded.startsWith("/")) {
+            isWindowsPath = true;
+            pathStr = "\\\\" + decoded.replace(/\//g, "\\");
+          } else {
+            isWindowsPath = false;
+            pathStr = decoded;
+          }
+
+          var sep = isWindowsPath ? "\\" : "/";
+          var lastSep = pathStr.lastIndexOf(sep);
+          if (lastSep > 0) {
+            realFolderPath = pathStr.slice(0, lastSep);
+          } else {
+            realFolderPath = pathStr;
+          }
+        } else {
+          realFolderPath = safeDecode(window.location.pathname || "").replace(/\/[^/]*$/, "") || "(로컬 파일로 열면 현재 폴더 경로가 자동 표시됩니다)";
+        }
+
+        maskedFolderPath = maskUsername(realFolderPath);
+      }
+
+      function maskUsername(p) {
+        if (!p) return "";
+        if (isWindowsPath) {
+          return p.replace(/^([A-Za-z]:\\Users\\)([^\\]+)/i, "$1***");
+        }
+        return p
+          .replace(/^(\/Users\/)([^/]+)/, "$1***")
+          .replace(/^(\/home\/)([^/]+)/, "$1***");
+      }
+
+      function renderPath() {
+        var box = document.getElementById("folder-path-display");
+        var toggleBtn = document.getElementById("btn-toggle-mask");
+        if (!box) return;
+        box.textContent = showRealUser ? realFolderPath : maskedFolderPath;
+        if (toggleBtn) {
+          if (maskedFolderPath === realFolderPath) {
+            toggleBtn.style.display = "none";
+          } else {
+            toggleBtn.style.display = "inline-block";
+            toggleBtn.textContent = showRealUser ? "계정명 숨기기" : "계정명 표시하기";
+          }
+        }
+      }
+
+      function renderWarnings() {
+        var container = document.getElementById("warning-banners");
+        if (!container) return;
+        container.innerHTML = "";
+
+        var normalized = realFolderPath.replace(/\\/g, "/");
+        var lower = normalized.toLowerCase();
+        var segments = normalized.split("/").filter(function (s) { return s.length > 0; });
+        var safeDir = isWindowsPath ? "C:\\workspace\\executive-desk-template" : "~/workspace/executive-desk-template";
+        var warnings = [];
+
+        // 1. ZIP preview / Temp folder check
+        var hasZipSegment = segments.some(function (seg) {
+          var ls = seg.toLowerCase();
+          return ls.endsWith(".zip") || /^temp\d+_/.test(ls);
+        });
+        if (
+          hasZipSegment ||
+          lower.indexOf("appdata/local/temp") !== -1 ||
+          lower.indexOf("windows/temp") !== -1 ||
+          lower.indexOf("/var/folders/") !== -1 ||
+          lower.indexOf(".zip/") !== -1
+        ) {
+          warnings.push({
+            level: "danger",
+            title: "🚨 압축을 풀지 않은 임시 미리보기(.zip / Temp) 상태에서 열었습니다!",
+            body: "지금 상태에서는 창을 닫으면 작업 파일이 통째로 사라집니다. 먼저 ZIP 파일의 압축을 완전히 풀어 영구 로컬 폴더(" + safeDir + ")로 옮긴 뒤 다시 열어 주세요."
+          });
+        }
+
+        // 2. Double-nested Extract-All folder check (tolerates trailing ' (1)' copy suffix)
+        var isDoubleNested = false;
+        if (segments.length >= 2) {
+          var normSeg = function (s) { return s.toLowerCase().replace(/\s*\(\d+\)$/, ""); };
+          var last = normSeg(segments[segments.length - 1]);
+          var parent = normSeg(segments[segments.length - 2]);
+          if (last === parent) {
+            isDoubleNested = true;
+          }
+        }
+        if (isDoubleNested) {
+          warnings.push({
+            level: "warn",
+            title: "⚠️ Windows 2겹 압축 해제 폴더가 감지되었습니다!",
+            body: "같은 이름의 폴더가 안팎으로 겹쳐 있습니다. 에이전트에서 반드시 지금 보고 있는 이 '안쪽 폴더'를 여세요. (온보딩 실행 시 바깥 껍데기를 자동 탈출해 상위 경로에 생성되며, 만약 상위 경로가 Downloads/OneDrive라면 온보딩 질문 시 안전 로컬 경로 지정에 동의해 주세요.)"
+          });
+        }
+
+        // 3. Downloads folder check
+        var inDownloads = segments.some(function (seg) {
+          var ls = seg.toLowerCase();
+          return ls === "downloads" || ls === "다운로드";
+        });
+        if (inDownloads) {
+          warnings.push({
+            level: "warn",
+            title: "⚠️ 다운로드(Downloads) 폴더 안에 위치해 있습니다.",
+            body: "다운로드 폴더는 정리 과정에서 실수로 삭제되기 쉽습니다. 장기 보관을 위해 " + safeDir + " 같은 전용 로컬 폴더로 옮겨 두는 것을 강력히 권장합니다."
+          });
+        }
+
+        // 4. Cloud-Sync folder check
+        var cloudMarkers = ["onedrive", "icloud", "mobile documents", "library/cloudstorage", "dropbox", "google drive", "my drive", "내 드라이브", "naver mybox", "mybox", "box-box"];
+        var hitCloud = cloudMarkers.filter(function (m) { return lower.indexOf(m) !== -1; });
+        if (hitCloud.length > 0) {
+          warnings.push({
+            level: "warn",
+            title: "⚠️ 클라우드 동기화 폴더(" + hitCloud.join(", ") + ") 내부가 감지되었습니다.",
+            body: "Windows 바탕 화면·문서 폴더는 자동으로 OneDrive에 동기화되는 경우가 많습니다. 로컬 문서의 의도치 않은 클라우드 업로드와 파일 잠금 충돌을 막기 위해 " + safeDir + " 경로 사용을 권장합니다."
+          });
+        }
+
+        if (warnings.length === 0) {
+          warnings.push({
+            level: "ok",
+            title: "✅ 안전한 로컬 폴더 위치입니다!",
+            body: "위 [현재 폴더 정확한 경로 복사] 버튼을 누른 뒤 AI 에이전트에서 폴더를 열고 「안녕」을 입력해 바로 시작하세요."
+          });
+        }
+
+        warnings.forEach(function (w) {
+          var div = document.createElement("div");
+          div.className = "banner " + w.level;
+          var strong = document.createElement("strong");
+          strong.textContent = w.title;
+          var text = document.createElement("div");
+          text.textContent = w.body;
+          div.appendChild(strong);
+          div.appendChild(text);
+          container.appendChild(div);
+        });
+      }
+
+      var toastTimer = null;
+      function showToast(msg) {
+        var el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.classList.remove("show");
+        }, 2200);
+      }
+
+      function copyText(text, onDone, onFail) {
+        function fallbackCopy() {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = false;
+          try {
+            ok = document.execCommand("copy") === true;
+          } catch (e) {
+            ok = false;
+          }
+          document.body.removeChild(ta);
+          if (ok) {
+            if (onDone) onDone();
+          } else {
+            if (onFail) onFail();
+          }
+        }
+
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(text).then(function () {
+            if (onDone) onDone();
+          }, function () {
+            fallbackCopy();
+          });
+        } else {
+          fallbackCopy();
+        }
+      }
+
+      inspectCurrentFolder();
+      renderPath();
+      renderWarnings();
+
+      var copyPathBtn = document.getElementById("btn-copy-path");
+      var pathStatus = document.getElementById("path-copy-status");
+      if (copyPathBtn) {
+        copyPathBtn.addEventListener("click", function () {
+          copyText(
+            realFolderPath,
+            function () {
+              if (pathStatus) pathStatus.textContent = "✓ 정확한 폴더 경로가 복사되었습니다.";
+              showToast("정확한 폴더 경로가 클립보드에 복사되었습니다.");
+            },
+            function () {
+              if (pathStatus) pathStatus.textContent = "자동 복사가 차단되었습니다. 위 경로를 직접 드래그해 복사해 주세요.";
+              showToast("자동 복사가 차단되었습니다. 위 경로를 직접 선택해 복사해 주세요.");
+            }
+          );
+        });
+      }
+
+      var toggleBtn = document.getElementById("btn-toggle-mask");
+      if (toggleBtn) {
+        toggleBtn.addEventListener("click", function () {
+          showRealUser = !showRealUser;
+          renderPath();
+        });
+      }
+
+      var copyButtons = document.querySelectorAll("[data-copy]");
+      copyButtons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var payload = btn.getAttribute("data-copy") || "";
+          copyText(
+            payload,
+            function () {
+              showToast("프롬프트가 복사되었습니다. AI 채팅창에 붙여넣어 주세요.");
+            },
+            function () {
+              showToast("자동 복사가 차단되었습니다. 프롬프트 문구를 직접 선택해 복사해 주세요.");
+            }
+          );
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

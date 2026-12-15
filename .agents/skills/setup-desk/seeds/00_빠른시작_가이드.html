@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><DESK_SLUG> — <OWNER_NAME_HTML>님의 경영진 AI 비서실 빠른 시작 가이드</title>
+  <style>
+    :root {
+      --bg: #f6f8fb;
+      --surface: #ffffff;
+      --surface-alt: #f1f5f9;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #dbe3ee;
+      --primary: #1d4ed8;
+      --primary-dark: #1e40af;
+      --accent-soft: #eff6ff;
+      --ok-bg: #ecfdf5;
+      --ok-ink: #065f46;
+      --radius: 14px;
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 28px 18px 60px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", sans-serif;
+      line-height: 1.65;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .hero {
+      background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+      color: #ffffff;
+      border-radius: 18px;
+      padding: 30px 28px;
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+
+    .badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.16);
+      color: #f8fafc;
+    }
+
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 26px;
+      line-height: 1.3;
+    }
+
+    .hero p {
+      margin: 0;
+      font-size: 14.5px;
+      color: #dbeafe;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      margin-bottom: 20px;
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 19px;
+    }
+
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 12px;
+    }
+
+    .meta-item {
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .meta-label {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    .meta-val {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--ink);
+      word-break: keep-all;
+    }
+
+    .prompt-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .prompt-item {
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 15px 16px;
+      background: #fafcff;
+    }
+
+    .prompt-head {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 8px;
+    }
+
+    .prompt-title {
+      font-weight: 800;
+      font-size: 15px;
+    }
+
+    .prompt-tag {
+      display: inline-block;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: #e0e7ff;
+      color: #3730a3;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-left: 6px;
+    }
+
+    .prompt-text {
+      margin: 0;
+      font-size: 14px;
+      color: #1e293b;
+      background: #ffffff;
+      border: 1px dashed #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      padding: 7px 13px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      font-family: inherit;
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    button:hover {
+      background: var(--primary-dark);
+    }
+
+    .safety-box {
+      background: var(--ok-bg);
+      color: var(--ok-ink);
+      border-radius: 11px;
+      padding: 14px 16px;
+      font-size: 13.5px;
+    }
+
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 24px;
+    }
+
+    .footer a {
+      color: var(--primary);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(10px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 999;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="hero">
+      <div class="badges">
+        <span class="badge"><DESK_SLUG></span>
+        <span class="badge">외부 서버 통신 0% 순수 로컬</span>
+        <span class="badge">생성일 <ISO_DATE></span>
+      </div>
+      <h1><OWNER_NAME_HTML>님의 경영진 AI 비서실 빠른 시작 가이드</h1>
+      <p>
+        <strong><COMPANY_OVERVIEW_HTML></strong> 맞춤 수석 참모 환경이 준비되었습니다.
+        아래 실전 프롬프트 6선 중 하나를 복사해 AI 에이전트 채팅창에 바로 붙여넣어 시작하세요.
+      </p>
+    </header>
+
+    <section class="card">
+      <h2>1. 내 비서실 기준 설정 (`kb/references/company-profile.md`)</h2>
+      <div class="meta-grid">
+        <div class="meta-item">
+          <div class="meta-label">대표 / 사용자</div>
+          <div class="meta-val"><OWNER_NAME_HTML></div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">회사 · 조직 개요</div>
+          <div class="meta-val"><COMPANY_OVERVIEW_HTML></div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">고액 계약 변호사 필수 검토 기준</div>
+          <div class="meta-val"><HIGH_VALUE_KRW_FORMATTED> 이상</div>
+        </div>
+        <div class="meta-item">
+          <div class="meta-label">1순위 경영 현안 트랙</div>
+          <div class="meta-val"><PRIMARY_TRACK_TITLE_HTML></div>
+        </div>
+      </div>
+      <p style="margin: 12px 0 0; font-size: 13.5px; color: #475569;">
+        <strong>핵심 협상 레드라인:</strong> <NEGOTIATION_REDLINES_HTML>
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>2. 오늘 바로 써보는 6대 경영진 실전 프롬프트 (1클릭 복사)</h2>
+      <div class="prompt-list">
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">① 통화·회의 녹음 → 의사결정 · 실행 지시문 <span class="prompt-tag">voice-to-decision</span></div>
+            <button type="button" data-copy="inbox/ (또는 inbox/체험샘플/) 에 올려둔 통화 녹음(.m4a) 또는 회의 녹취록(.txt)을 분석해서 <OWNER_NAME_HTML> 결재용 ① 확정 의사결정(ADR), ② 담당자 전달용 실행 지시문 초안, ③ 내가 직접 확인해야 할 미결 항목으로 분리 정리해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">inbox/ (또는 inbox/체험샘플/) 에 올려둔 통화 녹음(.m4a) 또는 회의 녹취록(.txt)을 분석해서 <OWNER_NAME_HTML> 결재용 ① 확정 의사결정(ADR), ② 담당자 전달용 실행 지시문 초안, ③ 내가 직접 확인해야 할 미결 항목으로 분리 정리해 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">② 계약서 10대 독소조항 &amp; 수정 협의 메일 <span class="prompt-tag">contract-labor-guard</span></div>
+            <button type="button" data-copy="kb/references/company-profile.md 에 기록된 <COMPANY_OVERVIEW_HTML> 협상 레드라인(<HIGH_VALUE_KRW_FORMATTED> 고액 기준 포함)으로 inbox/ (또는 inbox/체험샘플/) 계약서를 사전 점검해 줘. 독소조항 위험 등급, 고위험 시 전문가 상담 브리프, 거래처 수정 협의 메일 초안을 만들어 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">kb/references/company-profile.md 에 기록된 <COMPANY_OVERVIEW_HTML> 협상 레드라인(<HIGH_VALUE_KRW_FORMATTED> 고액 기준 포함)으로 inbox/ (또는 inbox/체험샘플/) 계약서를 사전 점검해 줘. 독소조항 위험 등급, 고위험 시 전문가 상담 브리프, 거래처 수정 협의 메일 초안을 만들어 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">③ 프리랜서 3.3% 원천징수 검산 &amp; 노무 사전체크 <span class="prompt-tag">contract-labor-guard</span></div>
+            <button type="button" data-copy="외주·프리랜서 용역비 3,000,000원 지급 기준 3.3% 원천징수(소득세·지방소득세 원단위 절사) 실지급액을 검산하고, 우리 회사(<COMPANY_OVERVIEW_HTML>) 기준 근로자성 오분류 리스크 체크리스트를 정리해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">외주·프리랜서 용역비 3,000,000원 지급 기준 3.3% 원천징수(소득세·지방소득세 원단위 절사) 실지급액을 검산하고, 우리 회사(<COMPANY_OVERVIEW_HTML>) 기준 근로자성 오분류 리스크 체크리스트를 정리해 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">④ 영업 파이프라인 무중복 원장 &amp; 경영 대시보드 <span class="prompt-tag">inbox-organizer</span></div>
+            <button type="button" data-copy="inbox/ (또는 inbox/체험샘플/) 의 영업 파이프라인 CSV를 workspace/crm/ 원장에 중복 없이 Upsert하고, 확정 계약액과 미서명 파이프라인이 분리 검산된 오프라인 HTML 경영 대시보드(14일 정체 딜·D-30 만료 경고 포함)를 exports/dashboards/ 에 생성해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">inbox/ (또는 inbox/체험샘플/) 의 영업 파이프라인 CSV를 workspace/crm/ 원장에 중복 없이 Upsert하고, 확정 계약액과 미서명 파이프라인이 분리 검산된 오프라인 HTML 경영 대시보드(14일 정체 딜·D-30 만료 경고 포함)를 exports/dashboards/ 에 생성해 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">⑤ 우리 회사 맞춤 AI 참모 직무 채용 <span class="prompt-tag">hire-role</span></div>
+            <button type="button" data-copy="<COMPANY_OVERVIEW_HTML> 의 반복 경영 업무를 전담할 새 AI 참모 직무(role-*)를 채용하고 싶어. 기존 자료 폴더를 100% 읽기 전용으로 먼저 스캔한 뒤 4요소 업무매뉴얼이 담긴 표준 스킬로 만들어 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text"><COMPANY_OVERVIEW_HTML> 의 반복 경영 업무를 전담할 새 AI 참모 직무(role-*)를 채용하고 싶어. 기존 자료 폴더를 100% 읽기 전용으로 먼저 스캔한 뒤 4요소 업무매뉴얼이 담긴 표준 스킬로 만들어 줘.</p>
+        </div>
+
+        <div class="prompt-item">
+          <div class="prompt-head">
+            <div class="prompt-title">⑥ 1순위 현안 4요소 의사결정 브리프 &amp; 교차 감사 <span class="prompt-tag">cross-audit</span></div>
+            <button type="button" data-copy="'<PRIMARY_TRACK_TITLE_HTML>' 현안에 대해 결론 3줄 우선과 [① 배경·맥락 ② 선택지 ③ 비용·리스크 트레이드오프 ④ 권고안과 근거] 4요소 의사결정 브리프를 작성하고, 비서실 전체 교차 감사(cross-audit)로 보안·수식·면책 배너 이상 여부를 함께 확인해 줘.">프롬프트 복사</button>
+          </div>
+          <p class="prompt-text">'<PRIMARY_TRACK_TITLE_HTML>' 현안에 대해 결론 3줄 우선과 [① 배경·맥락 ② 선택지 ③ 비용·리스크 트레이드오프 ④ 권고안과 근거] 4요소 의사결정 브리프를 작성하고, 비서실 전체 교차 감사(cross-audit)로 보안·수식·면책 배너 이상 여부를 함께 확인해 줘.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>3. 핵심 안전선 체크 (`MaskitSec` · 개보법 · 법무/노무)</h2>
+      <div class="safety-box">
+        • <strong>외부 통신 0%</strong>: 모든 스크립트와 HTML 대시보드는 순수 로컬 오프라인으로 동작합니다.<br>
+        • <strong>개인정보 사전 삭제(`Drop`)</strong>: 주민등록번호·불필요 개인 연락처 열은 `inbox/` 투입 전에 삭제한 사본을 사용하세요.<br>
+        • <strong>법무·노무 면책</strong>: 계약·노무 검토서는 AI 사전 체크리스트이며, 고액 계약(<HIGH_VALUE_KRW_FORMATTED> 이상)·소송·주주간계약·해고 사안은 변호사·노무사 상담 브리프로 즉시 전환됩니다.
+      </div>
+    </section>
+
+    <footer class="footer">
+      공개 AX 실무 교본 <a href="https://ax.maskit.co.kr/handbook/" target="_blank" rel="noopener noreferrer">『AI에게 일 맡기는 법』</a> ·
+      실무자 확장 <a href="https://github.com/MaskitOfficial/workshop-desk-template" target="_blank" rel="noopener noreferrer">workshop-desk-template</a> ·
+      전사 AX 문의 <a href="https://maskit.co.kr" target="_blank" rel="noopener noreferrer">maskit.co.kr</a>
+    </footer>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      var toastTimer = null;
+      function showToast(msg) {
+        var el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () {
+          el.classList.remove("show");
+        }, 2200);
+      }
+
+      function copyText(text, onDone, onFail) {
+        function fallbackCopy() {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.left = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = false;
+          try { ok = document.execCommand("copy") === true; } catch (e) { ok = false; }
+          document.body.removeChild(ta);
+          if (ok) {
+            if (onDone) onDone();
+          } else {
+            if (onFail) onFail();
+          }
+        }
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+          navigator.clipboard.writeText(text).then(function () {
+            if (onDone) onDone();
+          }, function () {
+            fallbackCopy();
+          });
+        } else {
+          fallbackCopy();
+        }
+      }
+
+      var buttons = document.querySelectorAll("[data-copy]");
+      buttons.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var text = btn.getAttribute("data-copy") || "";
+          copyText(
+            text,
+            function () {
+              showToast("프롬프트가 복사되었습니다. AI 채팅창에 붙여넣어 주세요.");
+            },
+            function () {
+              showToast("자동 복사가 차단되었습니다. 프롬프트 문구를 직접 선택해 복사해 주세요.");
+            }
+          );
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

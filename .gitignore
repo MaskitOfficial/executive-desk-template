@@ -1,0 +1,42 @@
+# Secrets, local env & private keys (MaskitSec)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Local synced Tri-Agent MCP & agent settings
+.agents/mcp_config.json
+.mcp.json
+.codex/config.toml
+!.codex/config.toml.example
+.claude/settings.local.json
+
+# Python caches & local desk state (Gitless fallback metadata)
+__pycache__/
+*.py[cod]
+.venv/
+.desk/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Raw dropbox & domain working directories (sensitive local files excluded from Git)
+inbox/*
+!inbox/.gitkeep
+
+workspace/*
+!workspace/.gitkeep
+!workspace/contracts/
+workspace/contracts/*
+!workspace/contracts/.gitkeep
+!workspace/crm/
+workspace/crm/*
+!workspace/crm/.gitkeep
+!workspace/operations/
+workspace/operations/*
+!workspace/operations/.gitkeep

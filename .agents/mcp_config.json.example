@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Optional STAGE 02 Tri-Agent MCP configuration template (.agents/mcp_config.json.example).",
+    "executive-desk-template runs 100% locally with 0 external network calls by default.",
+    "Servers referencing ${ENV_VAR} placeholders are rendered into untracked .agents/mcp_config.json, .mcp.json, and .codex/config.toml only when the variable is explicitly set in local .env.",
+    "Run: uv run --no-cache --script scripts/sync_desk.py"
+  ],
+  "mcpServers": {
+    "notion": {
+      "serverUrl": "https://mcp.notion.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${NOTION_MCP_TOKEN}"
+      }
+    },
+    "slack": {
+      "serverUrl": "https://mcp.slack.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SLACK_MCP_TOKEN}"
+      }
+    }
+  }
+}

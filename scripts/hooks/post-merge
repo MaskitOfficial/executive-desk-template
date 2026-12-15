@@ -1,0 +1,108 @@
+#!/bin/sh
+set -eu
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+cd "$REPO_ROOT"
+
+if [ -f scripts/provision_desk.py ]; then
+  exit 0
+fi
+
+find_uv() {
+  if command -v uv >/dev/null 2>&1; then
+    command -v uv
+    return 0
+  fi
+  if command -v uv.exe >/dev/null 2>&1; then
+    command -v uv.exe
+    return 0
+  fi
+
+  if [ -n "${HOME:-}" ]; then
+    for candidate in \
+      "$HOME/.local/bin/uv" \
+      "$HOME/.local/bin/uv.exe" \
+      "$HOME/.cargo/bin/uv" \
+      "$HOME/.cargo/bin/uv.exe"
+    do
+      if [ -x "$candidate" ] || [ -f "$candidate" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+  fi
+
+  for candidate in "/opt/homebrew/bin/uv" "/usr/local/bin/uv"; do
+    if [ -x "$candidate" ]; then
+      printf '%s\n' "$candidate"
+      return 0
+    fi
+  done
+
+  if [ -n "${USERPROFILE:-}" ]; then
+    if [ -f "$USERPROFILE/.local/bin/uv.exe" ]; then
+      printf '%s\n' "$USERPROFILE/.local/bin/uv.exe"
+      return 0
+    fi
+    win_home=$(printf '%s' "$USERPROFILE" | tr '\\' '/')
+    for candidate in \
+      "$win_home/.local/bin/uv.exe" \
+      "$win_home/.cargo/bin/uv.exe"
+    do
+      if [ -f "$candidate" ]; then
+        printf '%s\n' "$candidate"
+        return 0
+      fi
+    done
+  fi
+
+  return 1
+}
+
+find_python311() {
+  os_name=$(uname -s 2>/dev/null || printf '')
+  for cand in \
+    "$(command -v python3 2>/dev/null || true)" \
+    "/opt/homebrew/bin/python3" \
+    "/usr/local/bin/python3" \
+    "$(command -v python 2>/dev/null || true)"
+  do
+    [ -n "$cand" ] || continue
+    if [ "$os_name" = "Darwin" ] && [ "$cand" = "/usr/bin/python3" ]; then
+      if ! xcode-select -p >/dev/null 2>&1; then
+        continue
+      fi
+    fi
+    if [ -s "$cand" ] && { [ -x "$cand" ] || [ -f "$cand" ]; }; then
+      if "$cand" -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+        printf '%s\n' "$cand"
+        return 0
+      fi
+    fi
+  done
+  return 1
+}
+
+run_py_script() {
+  if UV_BIN=$(find_uv); then
+    UV_OFFLINE=1 "$UV_BIN" run --no-cache --script "$@"
+    return $?
+  fi
+
+  if command -v py >/dev/null 2>&1; then
+    if py -3 -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+      py -3 -I "$@"
+      return $?
+    fi
+  fi
+
+  if PY_BIN=$(find_python311); then
+    "$PY_BIN" -I "$@"
+    return $?
+  fi
+
+  return 0
+}
+
+run_py_script scripts/sync_desk.py --quiet-hooks || true
+exit 0
