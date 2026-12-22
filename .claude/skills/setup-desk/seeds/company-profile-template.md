@@ -6,14 +6,15 @@ tags: ["reference", "company-profile", "redlines", "skill-roster"]
 generated:
   by: "process:provision-desk"
   at: "<ISO_DATE>T00:00:00Z"
-desk_slug: "<DESK_SLUG>"
-owner: <OWNER_NAME_YAML>
-company_overview: <COMPANY_OVERVIEW_YAML>
-high_value_contract_krw: <HIGH_VALUE_KRW>
-min_advance_pct: 30
-max_payment_days: 30
-max_daily_penalty_pct: 0.25
-retain_background_ip: true
+x-exec:
+  desk_slug: "<DESK_SLUG>"
+  owner: <OWNER_NAME_YAML>
+  company_overview: <COMPANY_OVERVIEW_YAML>
+  high_value_contract_krw: <HIGH_VALUE_KRW>
+  min_advance_pct: 30
+  max_payment_days: 30
+  max_daily_penalty_pct: 0.25
+  retain_background_ip: true
 ---
 
 # <PROFILE_TITLE>
