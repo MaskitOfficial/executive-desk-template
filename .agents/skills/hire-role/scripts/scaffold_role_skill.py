@@ -249,7 +249,7 @@ def main() -> int:
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
     parser = argparse.ArgumentParser(
-        description="Scaffold a Standard Agent Skill (role-<slug>) and sync OKF company-profile.md & log.md (100%% stdlib)."
+        description="Scaffold a Standard Agent Skill (role-<slug>) and sync OKF company-profile.md & log.md (100% stdlib)."
     )
     parser.add_argument("--slug", required=True, help="Role slug (auto-prefixed with role-).")
     parser.add_argument("--title", required=True, help="Human-readable Korean role title.")

@@ -971,7 +971,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Lossless UTF-8 BOM CSV Primary-Key Upsert, Column Migration & Standalone Local HTML Dashboard "
-            "(100%% stdlib, No Outbound Data Exfiltration)."
+            "(100% stdlib, No Outbound Data Exfiltration)."
         )
     )
     sub = parser.add_subparsers(dest="command", required=True)

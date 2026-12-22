@@ -12,6 +12,7 @@ Active Desk Git Mode, Active Desk Gitless Mode, and Pure-Agent Fallback:
 2. Parent & Path Trap Detection (R-E3 — double-ZIP, Temp/.zip, Downloads, Cloud-Sync).
 3. Standard Harness Guard & Tri-Agent Linking (R-E2, R-E4, Pure-Agent Fallback aware).
 4. No Outbound Data Exfiltration Static Audit (R-E1 — Python AST + subprocess/exec/eval + shell + HTML/CSS/JS/SVG).
+   Note: R-E1 is a defense-in-depth static guardrail for non-developer executive desks, not an OS/VM runtime sandbox.
 5. .claude/settings.json MaskitSec Dual Lock (recursive globs, MCP configs, shell guards).
 6. POSIX LF Git Hooks & core.hooksPath verification.
 7. MaskitSec Secret, API Token, Korean RRN & Mobile PII Scan (UTF-8 / UTF-16 / CP949 / Latin-1).
@@ -56,6 +57,11 @@ FORBIDDEN_PY_MODULES = {
     "operator.attrgetter",
     "operator.methodcaller",
     "operator.itemgetter",
+    "_socket",
+    "_ssl",
+    "ctypes",
+    "multiprocessing.managers",
+    "email.utils",
     "socket",
     "socketserver",
     "ssl",
@@ -97,10 +103,20 @@ SUSPICIOUS_URL_PREFIXES = ("http://", "https://", "ftp://", "git+", "file://", "
 PEP723_BLOCK_RE = re.compile(r"(?m)^# /// script[ \t]*\n((?:#(?:[ \t].*)?\n)*?)# ///[ \t]*$")
 PEP723_OPEN_RE = re.compile(r"(?m)^# /// script[ \t]*$")
 SHEBANG_FORBIDDEN_RE = re.compile(
-    r"(?:--with\b|\buvx\b|\bnpx\b|--index-url\b|--extra-index-url\b|--find-links\b)",
+    r"(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b"
+    r"|(?:^|\s)-(?:w|i|f)\b|\buv(?:\.exe)?\s+tool\s+(?:run|install)\b|\b(?:uvx|npx|bunx|pipx)\b)",
     re.IGNORECASE,
 )
 SHEBANG_PY_OR_UV_RE = re.compile(r"(?:python|(?:^|[\s/])uvx?(?=$|\s))", re.IGNORECASE)
+UV_TOML_FORBIDDEN_KEYS = frozenset({"index-url", "default-index", "extra-index-url", "find-links", "index"})
+BENIGN_HEREDOC_RE = re.compile(
+    r"^\s*(?:cat|echo|printf)(?:\s+>&[12])?\s*<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?(?:\s+>&[12])?\s*$"
+)
+SUBPROCESS_INLINE_EXEC_RE = re.compile(r"(?:^|\s)-c(?:\s|$)")
+SUBPROCESS_UV_RUN_FLAG_RE = re.compile(
+    r"^(?:--with(?:=.*)?|-w|--index(?:-url)?(?:=.*)?|--default-index(?:=.*)?|--extra-index-url(?:=.*)?|--find-links(?:=.*)?|-i|-f)$",
+    re.IGNORECASE,
+)
 FORBIDDEN_AST_NAMES = frozenset({"__builtins__", "__import__", "eval", "exec", "compile", "globals", "vars"})
 FORBIDDEN_NET_ATTRS = frozenset({
     "__import__",
@@ -150,23 +166,36 @@ FORBIDDEN_GETATTR_NAMES = frozenset({
 SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
 
 SUBPROCESS_NET_RE = re.compile(
-    r"(?:\b(?:curl|wget|nc|ncat|netcat|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)\b"
-    r"|\b(?:pip3?|npm|pnpm|yarn)\s+install\b|\buv\s+pip\s+install\b"
-    r"|\buv\s+run\b[^\n]*(?:--with\b|\s-w\b)|\b(?:uvx|npx)\b"
+    r"(?:\b(?:curl|wget|nc|ncat|netcat|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?\b"
+    r"|\bNet\.WebClient\b"
+    r"|\bpip3?(?:\.exe)?\s+install\b"
+    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|exec)\b"
+    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add)\b"
+    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\b))"""
+    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|INDEX)\s*="
     r"|https?://|wss?://|ftp://|/dev/tcp/)",
     re.IGNORECASE,
 )
 
 SHELL_NET_RE = re.compile(
-    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|uvx|npx|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
-    r"|\b(?:pip3?|npm|pnpm|yarn)\s+install\b|\buv\s+pip\s+install\b"
-    r"|\buv\s+run\b[^\n]*(?:--with\b|\s-w\b)"
+    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
+    r"|\bNet\.WebClient\b"
+    r"|\bpip3?(?:\.exe)?\s+install\b"
+    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|exec)\b"
+    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add)\b"
+    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\b))"""
+    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|INDEX)\s*="
     r"|/dev/tcp/",
     re.IGNORECASE,
 )
 
-WEB_EXTENSIONS = {".html", ".htm", ".css", ".js", ".mjs", ".svg"}
-SHELL_EXTENSIONS = {".sh", ".ps1"}
+WEB_EXTENSIONS = frozenset({".html", ".htm", ".css", ".js", ".mjs", ".svg"})
+SHELL_EXTENSIONS = frozenset({".sh", ".bash", ".zsh", ".ps1", ".cmd", ".bat", ".command"})
+FORCE_TEXT_EXTENSIONS = WEB_EXTENSIONS | SHELL_EXTENSIONS | {".py", ".pyw"}
 
 ALLOWED_ANCHOR_RE = re.compile(r"<a\b(?![^>]*\bping\s*=)[^>]*>", re.IGNORECASE | re.DOTALL)
 ANCHOR_HREF_RE = re.compile(r"""(\bhref\s*=\s*)(?:"https?://[^"]*"|'https?://[^']*'|https?://[^\s>]+)""", re.IGNORECASE)
@@ -1046,6 +1075,28 @@ def _audit_script_shebang(rel_posix: str, source: str) -> list[str]:
     return []
 
 
+def _audit_uv_toml_text(rel_posix: str, raw_text: str) -> list[str]:
+    issues: list[str] = []
+    try:
+        parsed = tomllib.loads(raw_text)
+    except tomllib.TOMLDecodeError as exc:
+        return [f"R-E1 invalid uv.toml TOML in {rel_posix}: {exc}"]
+
+    def _walk(val: Any, path: str = "") -> None:
+        if isinstance(val, dict):
+            for k, v in val.items():
+                cur = f"{path}.{k}" if path else str(k)
+                if str(k).lower() in UV_TOML_FORBIDDEN_KEYS:
+                    issues.append(f"R-E1 forbidden uv.toml index redirect key ({cur}) in {rel_posix}.")
+                _walk(v, cur)
+        elif isinstance(val, list):
+            for idx, item in enumerate(val):
+                _walk(item, f"{path}[{idx}]")
+
+    _walk(parsed)
+    return issues
+
+
 def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
     issues: list[str] = []
     try:
@@ -1263,11 +1314,29 @@ def _resolve_call_target(
     return "other", ""
 
 
+def _fold_ast_str(expr: ast.AST) -> str | None:
+    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
+        return expr.value
+    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
+        left = _fold_ast_str(expr.left)
+        right = _fold_ast_str(expr.right)
+        if left is not None and right is not None:
+            return left + right
+    return None
+
+
 def _iter_ast_string_constants(node: ast.AST) -> list[str]:
     found: list[str] = []
-    for sub in ast.walk(node):
-        if isinstance(sub, ast.Constant) and isinstance(sub.value, str):
-            found.append(sub.value)
+
+    def _visit(n: ast.AST) -> None:
+        folded = _fold_ast_str(n)
+        if folded is not None:
+            found.append(folded)
+            return
+        for child in ast.iter_child_nodes(n):
+            _visit(child)
+
+    _visit(node)
     return found
 
 
@@ -1479,6 +1548,16 @@ def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | N
                         issues.append(
                             f"R-E1 forbidden network command/URL in subprocess/os call at {rel_posix}:{node.lineno}."
                         )
+                    if any(s_arg == "-c" or SUBPROCESS_INLINE_EXEC_RE.search(s_arg) for s_arg in str_args):
+                        issues.append(
+                            f"R-E1 forbidden inline code execution (-c) in subprocess/os call at {rel_posix}:{node.lineno}."
+                        )
+                    if any(s_arg.strip().lower() == "run" for s_arg in str_args) and any(
+                        SUBPROCESS_UV_RUN_FLAG_RE.match(tok) for s_arg in str_args for tok in s_arg.split()
+                    ):
+                        issues.append(
+                            f"R-E1 forbidden uv run supply-chain flag in subprocess/os call at {rel_posix}:{node.lineno}."
+                        )
     return issues
 
 
@@ -1530,35 +1609,62 @@ def audit_shell_source_network(rel_posix: str, source: str) -> list[str]:
     issues.extend(_audit_script_shebang(rel_posix, source))
     lines = source.replace("\r\n", "\n").splitlines()
     in_benign_heredoc: str | None = None
-    heredoc_re = re.compile(r"^\s*(?:cat|echo|printf)\b.*<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?")
+    pending_lno: int | None = None
+    pending_parts: list[str] = []
+
+    def _flush_pending() -> None:
+        nonlocal pending_lno, pending_parts
+        if pending_parts and pending_lno is not None:
+            logical_line = " ".join(pending_parts)
+            if SHELL_NET_RE.search(logical_line):
+                issues.append(f"R-E1 forbidden shell network command in {rel_posix}:{pending_lno}.")
+        pending_lno = None
+        pending_parts = []
 
     for idx, line in enumerate(lines, 1):
         if in_benign_heredoc is not None:
             if line.strip() == in_benign_heredoc:
                 in_benign_heredoc = None
             continue
-        stripped = line.strip()
-        if not stripped or stripped.startswith("#"):
+        if pending_lno is None:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            m_hd = BENIGN_HEREDOC_RE.match(line)
+            if m_hd:
+                in_benign_heredoc = m_hd.group(1)
+                continue
+            pending_lno = idx
+        line_clean = line.rstrip("\r")
+        if line_clean.endswith("\\") and (len(line_clean) - len(line_clean.rstrip("\\"))) % 2 == 1:
+            pending_parts.append(line_clean[:-1])
             continue
-        m_hd = heredoc_re.match(line)
-        if m_hd:
-            in_benign_heredoc = m_hd.group(1)
-            continue
-        if SHELL_NET_RE.search(line):
-            issues.append(f"R-E1 forbidden shell network command in {rel_posix}:{idx}.")
+        pending_parts.append(line_clean)
+        _flush_pending()
+    _flush_pending()
     return issues
 
 
 def decode_scannable_bytes(raw: bytes, rel_posix: str) -> str | None:
-    if Path(rel_posix).suffix.lower() in BINARY_EXTENSIONS:
+    ext = Path(rel_posix).suffix.lower()
+    if ext in BINARY_EXTENSIONS:
         return None
     if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
         try:
             return raw.decode("utf-16")
         except UnicodeDecodeError:
             return None
+    force_text = (
+        ext in FORCE_TEXT_EXTENSIONS
+        or rel_posix.startswith("scripts/hooks/")
+        or Path(rel_posix).name.lower() == "uv.toml"
+    )
     if b"\x00" in raw[:8192]:
-        return None
+        if not force_text:
+            return None
+        raw = raw.replace(b"\x00", b"")
+    elif force_text and b"\x00" in raw:
+        raw = raw.replace(b"\x00", b"")
     for enc in ("utf-8-sig", "cp949"):
         try:
             return raw.decode(enc)
@@ -1596,7 +1702,9 @@ def is_shell_file(rel_posix: str, text: str) -> bool:
         return True
     if ext == "":
         first_line = text.splitlines()[0] if text else ""
-        if first_line.startswith("#!") and any(sh in first_line for sh in ("/sh", "/bash", "/zsh", "env sh", "env bash")):
+        if first_line.startswith("#!") and any(
+            sh in first_line for sh in ("/sh", "/bash", "/zsh", "env sh", "env bash", "env zsh")
+        ):
             return True
     return False
 
@@ -1632,6 +1740,9 @@ def check_zero_outbound_network(desk_root: Path) -> dict[str, Any]:
             if text is None:
                 continue
             text_count += 1
+
+            if fp.name.lower() == "uv.toml":
+                issues.extend(_audit_uv_toml_text(rel_posix, text))
 
             suffix = fp.suffix.lower()
             if is_python_file(rel_posix, text):
@@ -2133,11 +2244,11 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
         else:
             i += 1
 
-    rc_all, out_all_b, _ = run_git_bytes(["diff", "--cached", "-z", "--name-only"], cwd=desk_root)
+    rc_all, out_all_b, _ = run_git_bytes(["diff", "--cached", "--no-renames", "-z", "--name-only"], cwd=desk_root)
     all_staged = [p.decode("utf-8", errors="replace") for p in out_all_b.split(b"\x00") if p] if rc_all == 0 else []
 
     rc_acmr, out_acmr_b, _ = run_git_bytes(
-        ["diff", "--cached", "-z", "--name-only", "--diff-filter=ACMR"],
+        ["diff", "--cached", "--no-renames", "-z", "--name-only", "--diff-filter=ACMR"],
         cwd=desk_root,
     )
     acmr_staged = [p.decode("utf-8", errors="replace") for p in out_acmr_b.split(b"\x00") if p] if rc_acmr == 0 else []
@@ -2201,6 +2312,8 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
                     issues.append(f"Staged .env.example contains non-placeholder value (>= 8 chars) for {k.strip()}.")
         elif rel in ALLOWED_PYYAML_LOCK_PATHS:
             issues.extend(_audit_uv_lockfile_text(rel, raw_blob.decode("utf-8", errors="replace")))
+        elif Path(rel).name.lower() == "uv.toml":
+            issues.extend(_audit_uv_toml_text(rel, raw_blob.decode("utf-8", errors="replace")))
 
         text = decode_scannable_bytes(raw_blob, rel)
         if text is not None:
@@ -2364,7 +2477,7 @@ def main() -> int:
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-    parser = argparse.ArgumentParser(description=(__doc__ or "").replace("%", "%%"))
+    parser = argparse.ArgumentParser(description=(__doc__ or ""))
     parser.add_argument("--json", action="store_true", dest="as_json", help="Output JSON report only.")
     parser.add_argument("--pre-commit", action="store_true", help="Run fast staged-only pre-commit verification.")
     parser.add_argument(

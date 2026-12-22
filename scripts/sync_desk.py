@@ -1150,7 +1150,7 @@ def main() -> int:
     if hasattr(sys.stderr, "reconfigure"):
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
-    parser = argparse.ArgumentParser(description=(__doc__ or "").replace("%", "%%"))
+    parser = argparse.ArgumentParser(description=(__doc__ or ""))
     parser.add_argument(
         "--init",
         action="store_true",

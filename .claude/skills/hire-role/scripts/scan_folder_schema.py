@@ -220,7 +220,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(
         description=(
-            "100%% Read-Only Folder Schema Scanner (.csv / .xlsx / .docx / .hwpx) for hire-role "
+            "100% Read-Only Folder Schema Scanner (.csv / .xlsx / .docx / .hwpx) for hire-role "
             "(headers & structure only, PII redacted, 0 mutations)."
         )
     )
