@@ -111,18 +111,20 @@ def _refresh_frontmatter_timestamps(text: str, iso_date: str) -> str:
     rfc3339 = f"{iso_date}T00:00:00Z"
     fm = lines[1:close_idx]
     new_fm: list[str] = []
+    seen_generated = False
     i = 0
     n = len(fm)
     while i < n:
         ln = fm[i]
         if re.match(r"^timestamp\s*:", ln):
-            new_fm.append(f'timestamp: "{rfc3339}"')
             i += 1
         elif re.match(r"^generated\s*:\s*\{.*\}\s*$", ln):
             new_fm.append(f'generated: {{ by: "process:hire-role", at: "{rfc3339}" }}')
+            seen_generated = True
             i += 1
         elif re.match(r"^generated\s*:\s*$", ln):
             new_fm.append(ln)
+            seen_generated = True
             i += 1
             seen_by = False
             seen_at = False
@@ -145,6 +147,9 @@ def _refresh_frontmatter_timestamps(text: str, iso_date: str) -> str:
         else:
             new_fm.append(ln)
             i += 1
+
+    if not seen_generated:
+        new_fm.extend(["generated:", '  by: "process:hire-role"', f'  at: "{rfc3339}"'])
 
     rebuilt = ["---", *new_fm, "---", *lines[close_idx + 1 :]]
     return "\n".join(rebuilt).rstrip("\n") + "\n"

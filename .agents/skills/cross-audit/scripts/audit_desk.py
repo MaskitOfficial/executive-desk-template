@@ -21,6 +21,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tomllib
@@ -49,9 +50,12 @@ FORBIDDEN_PY_MODULES = {
     "http.server",
     "http.cookiejar",
     "wsgiref",
-    "importlib.util",
-    "importlib.machinery",
+    "importlib",
+    "builtins",
     "runpy",
+    "operator.attrgetter",
+    "operator.methodcaller",
+    "operator.itemgetter",
     "socket",
     "socketserver",
     "ssl",
@@ -85,24 +89,46 @@ ALLOWED_PYYAML_SCRIPT_PATHS = frozenset({
     ".claude/skills/okf-garden/scripts/audit_okf.py",
     ".claude/skills/okf-garden/scripts/move_okf.py",
 })
+ALLOWED_PYYAML_LOCK_PATHS = frozenset(f"{p}.lock" for p in ALLOWED_PYYAML_SCRIPT_PATHS)
 ALLOWED_OKF_DEPS = ["pyyaml==6.0.5"]
+ALLOWED_PEP723_KEYS = frozenset({"requires-python", "dependencies"})
+ALLOWED_LOCK_URL_PREFIXES = ("https://pypi.org/simple", "https://files.pythonhosted.org/")
+SUSPICIOUS_URL_PREFIXES = ("http://", "https://", "ftp://", "git+", "file://", "ssh://")
 PEP723_BLOCK_RE = re.compile(r"(?m)^# /// script[ \t]*\n((?:#(?:[ \t].*)?\n)*?)# ///[ \t]*$")
 PEP723_OPEN_RE = re.compile(r"(?m)^# /// script[ \t]*$")
+SHEBANG_FORBIDDEN_RE = re.compile(
+    r"(?:--with\b|\buvx\b|\bnpx\b|--index-url\b|--extra-index-url\b|--find-links\b)",
+    re.IGNORECASE,
+)
+SHEBANG_PY_OR_UV_RE = re.compile(r"(?:python|(?:^|[\s/])uvx?(?=$|\s))", re.IGNORECASE)
+FORBIDDEN_AST_NAMES = frozenset({"__builtins__", "__import__", "eval", "exec", "compile", "globals", "vars"})
 FORBIDDEN_NET_ATTRS = frozenset({
+    "__import__",
+    "import_module",
+    "__builtins__",
+    "__dict__",
+    "modules",
     "urlopen",
     "urlretrieve",
     "build_opener",
     "HTTPConnection",
     "HTTPSConnection",
     "create_connection",
+    "attrgetter",
+    "methodcaller",
+    "itemgetter",
 })
 FORBIDDEN_URLLIB_SUBATTRS = frozenset({"request", "error", "response"})
 FORBIDDEN_BUILTINS_IMPORTS = frozenset({"eval", "exec", "__import__", "compile"})
 FORBIDDEN_GETATTR_NAMES = frozenset({
     "__import__",
     "import_module",
+    "__builtins__",
+    "__dict__",
+    "modules",
     "eval",
     "exec",
+    "compile",
     "urlopen",
     "urlretrieve",
     "build_opener",
@@ -113,21 +139,28 @@ FORBIDDEN_GETATTR_NAMES = frozenset({
     "HTTPConnection",
     "HTTPSConnection",
     "create_connection",
-    "modules",
+    "run",
+    "Popen",
+    "call",
+    "check_call",
+    "check_output",
+    "system",
+    "popen",
 })
-SENSITIVE_GETATTR_BASES = frozenset({"builtins", "__builtins__", "importlib", "urllib", "http", "sys"})
 SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
 
 SUBPROCESS_NET_RE = re.compile(
     r"(?:\b(?:curl|wget|nc|ncat|netcat|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)\b"
     r"|\b(?:pip3?|npm|pnpm|yarn)\s+install\b|\buv\s+pip\s+install\b"
+    r"|\buv\s+run\b[^\n]*(?:--with\b|\s-w\b)|\b(?:uvx|npx)\b"
     r"|https?://|wss?://|ftp://|/dev/tcp/)",
     re.IGNORECASE,
 )
 
 SHELL_NET_RE = re.compile(
-    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe)?(?=$|[\s;|&)`])"
+    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|uvx|npx|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
     r"|\b(?:pip3?|npm|pnpm|yarn)\s+install\b|\buv\s+pip\s+install\b"
+    r"|\buv\s+run\b[^\n]*(?:--with\b|\s-w\b)"
     r"|/dev/tcp/",
     re.IGNORECASE,
 )
@@ -281,6 +314,22 @@ def is_gitless_desk(desk_root: Path) -> bool:
         return isinstance(data, dict) and data.get("gitless") is True
     except (json.JSONDecodeError, OSError):
         return False
+
+
+def is_junction(path: Path) -> bool:
+    if hasattr(os.path, "isjunction"):
+        return os.path.isjunction(path)
+    if os.name != "nt":
+        return False
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    if hasattr(stat, "IO_REPARSE_TAG_MOUNT_POINT") and hasattr(st, "st_reparse_tag"):
+        return st.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT
+    attrs = getattr(st, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return bool(attrs & reparse_flag) and not path.is_symlink()
 
 
 def detect_desk_root(cli_root: Path | None) -> Path:
@@ -452,6 +501,81 @@ def _is_allowed_urllib_parse(kind: str, base: str, alias_name: str = "") -> bool
     return False
 
 
+def _audit_script_shebang(rel_posix: str, source: str) -> list[str]:
+    norm = source.replace("\r\n", "\n")
+    first_line = norm.splitlines()[0] if norm else ""
+    if first_line.startswith("#!") and SHEBANG_FORBIDDEN_RE.search(first_line):
+        return [f"{rel_posix}:1: R-E1 forbidden shebang runner/flag ({first_line.strip()})."]
+    return []
+
+
+def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
+    issues: list[str] = []
+    try:
+        lock_data = tomllib.loads(raw_text)
+    except tomllib.TOMLDecodeError as exc:
+        return [f"{lock_rel}: R-E1 invalid uv lockfile TOML ({exc})."]
+
+    packages = lock_data.get("package")
+    if not isinstance(packages, list) or not packages:
+        return [f"{lock_rel}: R-E1 uv lockfile missing valid [[package]] entries."]
+
+    found_pyyaml = False
+    for pkg in packages:
+        if not isinstance(pkg, dict):
+            issues.append(f"{lock_rel}: R-E1 invalid package entry in uv lockfile.")
+            continue
+        src = pkg.get("source")
+        if isinstance(src, dict) and src == {"virtual": "."}:
+            continue
+        name = str(pkg.get("name", "")).lower()
+        ver = str(pkg.get("version", ""))
+        if name != "pyyaml" or ver != "6.0.5":
+            issues.append(
+                f"{lock_rel}: R-E1 unauthorized package in uv lockfile ({name!r}=={ver!r}; only pyyaml==6.0.5 allowed)."
+            )
+            continue
+        found_pyyaml = True
+        if src != {"registry": "https://pypi.org/simple"}:
+            issues.append(f"{lock_rel}: R-E1 unauthorized package source in uv lockfile ({src!r}).")
+
+    if not found_pyyaml:
+        issues.append(f"{lock_rel}: R-E1 uv lockfile missing pinned pyyaml==6.0.5 entry.")
+
+    def _walk_lock(val: Any, key_path: str = "") -> None:
+        if isinstance(val, dict):
+            for k, v in val.items():
+                cur = f"{key_path}.{k}" if key_path else str(k)
+                if k in {"url", "registry", "git", "direct", "index"}:
+                    if not isinstance(v, str) or not v.startswith(ALLOWED_LOCK_URL_PREFIXES):
+                        issues.append(f"{lock_rel}: R-E1 unauthorized lockfile URL/source ({cur}={v!r}).")
+                elif k in {"path", "directory", "editable"}:
+                    issues.append(f"{lock_rel}: R-E1 unauthorized local/editable source ({cur}={v!r}).")
+                elif isinstance(v, str) and v.lower().startswith(SUSPICIOUS_URL_PREFIXES):
+                    if not v.startswith(ALLOWED_LOCK_URL_PREFIXES):
+                        issues.append(f"{lock_rel}: R-E1 unauthorized lockfile URL ({cur}={v!r}).")
+                _walk_lock(v, cur)
+        elif isinstance(val, list):
+            for idx, item in enumerate(val):
+                cur = f"{key_path}[{idx}]"
+                if isinstance(item, str) and item.lower().startswith(SUSPICIOUS_URL_PREFIXES):
+                    if not item.startswith(ALLOWED_LOCK_URL_PREFIXES):
+                        issues.append(f"{lock_rel}: R-E1 unauthorized lockfile URL ({cur}={item!r}).")
+                _walk_lock(item, cur)
+
+    _walk_lock(lock_data)
+    return issues
+
+
+def _audit_uv_lockfile(rel_posix: str, lock_path: Path) -> list[str]:
+    lock_rel = f"{rel_posix}.lock"
+    try:
+        raw_text = lock_path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        return [f"{lock_rel}: R-E1 unreadable uv lockfile ({exc})."]
+    return _audit_uv_lockfile_text(lock_rel, raw_text)
+
+
 def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | None) -> list[str]:
     issues: list[str] = []
     norm_source = source.replace("\r\n", "\n")
@@ -474,6 +598,12 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
         except tomllib.TOMLDecodeError as exc:
             issues.append(f"{rel_posix}: R-E1 invalid PEP 723 TOML metadata ({exc}).")
             continue
+        extra_keys = sorted(set(parsed.keys()) - ALLOWED_PEP723_KEYS)
+        if extra_keys:
+            issues.append(
+                f"{rel_posix}: R-E1 unauthorized PEP 723 metadata key(s) ({extra_keys!r}; "
+                "only requires-python and dependencies are allowed)."
+            )
         deps = parsed.get("dependencies", [])
         if not isinstance(deps, list) or not all(isinstance(d, str) for d in deps):
             issues.append(f"{rel_posix}: R-E1 invalid PEP 723 dependencies field ({deps!r}).")
@@ -488,6 +618,8 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
                 lock_path = desk_root / f"{rel_posix}.lock"
                 if not lock_path.is_file():
                     issues.append(f"{rel_posix}: R-E1 missing sibling uv lockfile ({rel_posix}.lock).")
+                else:
+                    issues.extend(_audit_uv_lockfile(rel_posix, lock_path))
         else:
             if deps_clean:
                 issues.append(
@@ -497,8 +629,32 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
     return issues
 
 
+def _bind_ast_target(
+    tgt: ast.expr,
+    val: ast.expr,
+    mod_aliases: dict[str, str],
+    func_aliases: dict[str, str],
+    builtin_names: set[str],
+) -> None:
+    if isinstance(tgt, ast.Name):
+        if isinstance(val, ast.Name):
+            if val.id in mod_aliases:
+                mod_aliases[tgt.id] = mod_aliases[val.id]
+            if val.id in func_aliases:
+                func_aliases[tgt.id] = func_aliases[val.id]
+            elif val.id in builtin_names:
+                func_aliases[tgt.id] = f"builtins.{val.id}"
+        elif isinstance(val, ast.Attribute) and isinstance(val.value, ast.Name):
+            if val.value.id in mod_aliases:
+                func_aliases[tgt.id] = f"{mod_aliases[val.value.id]}.{val.attr}"
+    elif isinstance(tgt, (ast.Tuple, ast.List)) and isinstance(val, (ast.Tuple, ast.List)):
+        if len(tgt.elts) == len(val.elts):
+            for t_el, v_el in zip(tgt.elts, val.elts):
+                _bind_ast_target(t_el, v_el, mod_aliases, func_aliases, builtin_names)
+
+
 def _collect_ast_bindings(tree: ast.AST) -> tuple[dict[str, str], dict[str, str]]:
-    tracked_mods = ("urllib", "subprocess", "os", "importlib", "builtins", "__builtins__", "sys", "http")
+    tracked_mods = ("urllib", "subprocess", "os", "importlib", "builtins", "__builtins__", "sys", "http", "operator")
     mod_aliases: dict[str, str] = {m: m for m in tracked_mods}
     func_aliases: dict[str, str] = {}
 
@@ -522,29 +678,13 @@ def _collect_ast_bindings(tree: ast.AST) -> tuple[dict[str, str], dict[str, str]
     builtin_names = {"getattr", "__import__", "eval", "exec", "compile"}
     for _ in range(2):
         for node in ast.walk(tree):
-            targets: list[ast.expr] = []
-            value: ast.expr | None = None
             if isinstance(node, ast.Assign):
-                targets = list(node.targets)
-                value = node.value
+                for tgt in node.targets:
+                    _bind_ast_target(tgt, node.value, mod_aliases, func_aliases, builtin_names)
             elif isinstance(node, ast.AnnAssign) and node.value is not None:
-                targets = [node.target]
-                value = node.value
-            if value is None:
-                continue
-            for tgt in targets:
-                if not isinstance(tgt, ast.Name):
-                    continue
-                if isinstance(value, ast.Name):
-                    if value.id in mod_aliases:
-                        mod_aliases[tgt.id] = mod_aliases[value.id]
-                    if value.id in func_aliases:
-                        func_aliases[tgt.id] = func_aliases[value.id]
-                    elif value.id in builtin_names:
-                        func_aliases[tgt.id] = f"builtins.{value.id}"
-                elif isinstance(value, ast.Attribute) and isinstance(value.value, ast.Name):
-                    if value.value.id in mod_aliases:
-                        func_aliases[tgt.id] = f"{mod_aliases[value.value.id]}.{value.attr}"
+                _bind_ast_target(node.target, node.value, mod_aliases, func_aliases, builtin_names)
+            elif isinstance(node, ast.NamedExpr):
+                _bind_ast_target(node.target, node.value, mod_aliases, func_aliases, builtin_names)
 
     return mod_aliases, func_aliases
 
@@ -563,6 +703,8 @@ def _resolve_call_target(
     mod_aliases: dict[str, str],
     func_aliases: dict[str, str],
 ) -> tuple[str, str]:
+    while isinstance(fn, ast.NamedExpr):
+        fn = fn.value
     if isinstance(fn, ast.Name):
         if fn.id in func_aliases:
             return "resolved", func_aliases[fn.id]
@@ -575,6 +717,8 @@ def _resolve_call_target(
         if _is_sys_modules_expr(fn.value, mod_aliases, func_aliases) and fn.attr in {"get", "setdefault", "pop"}:
             return "sys_modules_method", fn.attr
         return "attr", fn.attr
+    if isinstance(fn, ast.Subscript):
+        return "subscript_call", ""
     if isinstance(fn, ast.Call):
         return "indirect_call", ""
     return "other", ""
@@ -586,6 +730,7 @@ def _iter_ast_strings(node: ast.AST) -> list[str]:
 
 def audit_python_source_network(rel: str, text: str, desk_root: Path | None = None) -> list[str]:
     issues: list[str] = []
+    issues.extend(_audit_script_shebang(rel, text))
     issues.extend(_audit_pep723_dependencies(rel, text, desk_root))
     try:
         tree = ast.parse(text, filename=rel)
@@ -611,18 +756,20 @@ def audit_python_source_network(rel: str, text: str, desk_root: Path | None = No
                         issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base} import {a.name}).")
             elif base == "builtins":
                 for a in node.names:
-                    if a.name == "*" or a.name in FORBIDDEN_BUILTINS_IMPORTS:
-                        issues.append(f"{rel}:{node.lineno}: forbidden builtins import (from builtins import {a.name}).")
+                    issues.append(f"{rel}:{node.lineno}: forbidden builtins import (from builtins import {a.name}).")
             elif base and _matches_forbidden_mod(base):
                 issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base}).")
             else:
                 for a in node.names:
-                    if base in {"http", "importlib", "subprocess", "os"} and a.name == "*":
+                    if base in {"http", "importlib", "subprocess", "os", "operator"} and a.name == "*":
                         issues.append(f"{rel}:{node.lineno}: forbidden wildcard import (from {base} import *).")
                         continue
                     full = f"{base}.{a.name}" if base else a.name
                     if _matches_forbidden_mod(full) and not _is_allowed_urllib_parse("import_from", base, a.name):
                         issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base} import {a.name}).")
+        elif isinstance(node, ast.Name):
+            if node.id in FORBIDDEN_AST_NAMES:
+                issues.append(f"{rel}:{node.lineno}: R-E1 forbidden dynamic identifier ({node.id}).")
         elif isinstance(node, ast.Attribute):
             if node.attr in FORBIDDEN_NET_ATTRS:
                 issues.append(f"{rel}:{node.lineno}: R-E1 forbidden network call attribute: .{node.attr}")
@@ -648,17 +795,36 @@ def audit_python_source_network(rel: str, text: str, desk_root: Path | None = No
                     issues.append(f"{rel}:{node.lineno}: R-E1 non-constant sys.modules subscript prohibited.")
         elif isinstance(node, ast.Call):
             fn = node.func
+            while isinstance(fn, ast.NamedExpr):
+                fn = fn.value
+            if isinstance(fn, ast.Subscript):
+                issues.append(f"{rel}:{node.lineno}: R-E1 indirect subscript call prohibited.")
+                continue
             if isinstance(fn, ast.Call):
-                inner_kind, inner_canon = _resolve_call_target(fn.func, mod_aliases, func_aliases)
-                if inner_canon in {"builtins.getattr", "builtins.__import__", "importlib.import_module"} or (
-                    inner_kind in {"name", "attr"} and inner_canon in {"getattr", "__import__", "import_module"}
+                inner_fn = fn.func
+                while isinstance(inner_fn, ast.NamedExpr):
+                    inner_fn = inner_fn.value
+                if isinstance(inner_fn, ast.Call):
+                    issues.append(f"{rel}:{node.lineno}: R-E1 chained dynamic call prohibited.")
+                    continue
+                inner_kind, inner_canon = _resolve_call_target(inner_fn, mod_aliases, func_aliases)
+                if inner_canon in {
+                    "builtins.getattr",
+                    "builtins.__import__",
+                    "importlib.import_module",
+                    "operator.attrgetter",
+                    "operator.methodcaller",
+                    "operator.itemgetter",
+                } or (
+                    inner_kind in {"name", "attr"}
+                    and inner_canon in {"getattr", "__import__", "import_module", "attrgetter", "methodcaller", "itemgetter"}
                 ):
                     issues.append(f"{rel}:{node.lineno}: R-E1 indirect dynamic call via {inner_canon}()() prohibited.")
                 continue
 
             kind, canon = _resolve_call_target(fn, mod_aliases, func_aliases)
-            if canon in {"builtins.eval", "builtins.exec"} or (
-                kind in {"name", "attr"} and canon in {"eval", "exec"}
+            if canon in {"builtins.eval", "builtins.exec", "builtins.compile"} or (
+                kind in {"name", "attr"} and canon in {"eval", "exec", "compile"}
             ):
                 issues.append(f"{rel}:{node.lineno}: forbidden dynamic execution ({canon}).")
             elif kind == "sys_modules_method":
@@ -699,16 +865,17 @@ def audit_python_source_network(rel: str, text: str, desk_root: Path | None = No
                     if _matches_forbidden_mod(target_mod):
                         issues.append(f"{rel}:{node.lineno}: forbidden dynamic import ({target_mod!r}).")
             elif canon == "builtins.getattr" or (kind in {"name", "attr"} and canon == "getattr"):
-                obj_node = node.args[0] if len(node.args) >= 1 else None
                 attr_node = node.args[1] if len(node.args) >= 2 else None
-                is_sensitive_base = isinstance(obj_node, ast.Name) and (
-                    obj_node.id in SENSITIVE_GETATTR_BASES or mod_aliases.get(obj_node.id) in SENSITIVE_GETATTR_BASES
-                )
-                if isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str):
-                    if attr_node.value in FORBIDDEN_GETATTR_NAMES:
-                        issues.append(f"{rel}:{node.lineno}: R-E1 forbidden getattr() lookup ({attr_node.value!r}).")
-                elif is_sensitive_base:
-                    issues.append(f"{rel}:{node.lineno}: R-E1 non-constant getattr() on sensitive module/builtins prohibited.")
+                if (
+                    attr_node is None
+                    or isinstance(attr_node, ast.Starred)
+                    or not (isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str))
+                ):
+                    issues.append(f"{rel}:{node.lineno}: R-E1 dynamic/non-constant getattr() prohibited.")
+                else:
+                    attr_val = attr_node.value
+                    if attr_val in FORBIDDEN_GETATTR_NAMES or attr_val.startswith(("exec", "spawn")):
+                        issues.append(f"{rel}:{node.lineno}: R-E1 forbidden getattr() lookup ({attr_val!r}).")
             else:
                 is_subproc = False
                 if kind == "resolved":
@@ -728,13 +895,29 @@ def audit_python_source_network(rel: str, text: str, desk_root: Path | None = No
     return issues
 
 
+def is_python_or_pep723_file(rel: str, text: str) -> bool:
+    ext = Path(rel).suffix.lower()
+    if ext in {".py", ".pyw"}:
+        return True
+    norm = text.replace("\r\n", "\n")
+    first_line = norm.splitlines()[0] if norm else ""
+    if first_line.startswith("#!") and SHEBANG_PY_OR_UV_RE.search(first_line):
+        return True
+    if PEP723_OPEN_RE.search(norm):
+        return True
+    return False
+
+
 def check_2_zero_network(desk_root: Path) -> dict[str, Any]:
     issues: list[str] = []
     py_scanned = 0
     html_scanned = 0
     for dirpath, dirnames, filenames in os.walk(desk_root, followlinks=False):
         current = Path(dirpath)
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not (current / d).is_symlink())
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in SKIP_DIRS and not (current / d).is_symlink() and not is_junction(current / d)
+        )
         for f in sorted(filenames):
             fp = current / f
             if fp.is_symlink() or not fp.is_file():
@@ -742,13 +925,12 @@ def check_2_zero_network(desk_root: Path) -> dict[str, Any]:
             rel = fp.relative_to(desk_root).as_posix()
             ext = fp.suffix.lower()
             is_hook = rel.startswith("scripts/hooks/")
-            if ext not in SCAN_TEXT_EXTENSIONS and not is_hook and ext != "":
-                continue
             text = decode_scannable_file(fp)
             if text is None:
                 continue
-            first_line = text.splitlines()[0] if text else ""
-            is_py = ext in {".py", ".pyw"} or (ext == "" and first_line.startswith("#!") and "python" in first_line.lower())
+            norm_text = text.replace("\r\n", "\n")
+            first_line = norm_text.splitlines()[0] if norm_text else ""
+            is_py = is_python_or_pep723_file(rel, norm_text)
             is_sh = ext in {".sh", ".ps1"} or is_hook or (
                 ext == "" and first_line.startswith("#!") and any(sh in first_line for sh in ("/sh", "/bash", "/zsh", "env sh", "env bash"))
             )
@@ -788,9 +970,10 @@ def check_2_zero_network(desk_root: Path) -> dict[str, Any]:
                         if pat.search(scrubbed):
                             issues.append(f"{rel}: forbidden network JS construct ({label}).")
             elif is_sh:
+                issues.extend(_audit_script_shebang(rel, norm_text))
                 in_hd: str | None = None
                 hd_re = re.compile(r"^\s*(?:cat|echo|printf)\b.*<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?")
-                for lno, ln in enumerate(text.replace("\r\n", "\n").splitlines(), 1):
+                for lno, ln in enumerate(norm_text.splitlines(), 1):
                     if in_hd is not None:
                         if ln.strip() == in_hd:
                             in_hd = None
@@ -803,6 +986,8 @@ def check_2_zero_network(desk_root: Path) -> dict[str, Any]:
                         continue
                     if SHELL_NET_RE.search(ln):
                         issues.append(f"{rel}:{lno}: forbidden shell network command.")
+            else:
+                issues.extend(_audit_script_shebang(rel, norm_text))
 
     return {
         "status": "FAIL" if issues else "PASS",
@@ -854,7 +1039,10 @@ def check_3_pii_and_secrets(desk_root: Path) -> dict[str, Any]:
     scanned = 0
     for dirpath, dirnames, filenames in os.walk(desk_root, followlinks=False):
         current = Path(dirpath)
-        dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS and not (current / d).is_symlink())
+        dirnames[:] = sorted(
+            d for d in dirnames
+            if d not in SKIP_DIRS and not (current / d).is_symlink() and not is_junction(current / d)
+        )
         for f in sorted(filenames):
             fp = current / f
             if fp.is_symlink() or not fp.is_file():
