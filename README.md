@@ -1,8 +1,8 @@
 # `MaskitOfficial/executive-desk-template` (`v1.1.0`)
 
-**경영진 세미나 · 단기 워크샵 전용 — 데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`) 로컬 AI 수석 참모(Executive Chief of Staff) 표준 템플릿**
+**대표 · 임원 · 조직장을 위한 내 PC 전용 AI 비서실 입문 템플릿 (데이터 외부 전송 0%)**
 
-`executive-desk-template` v1.1.0은 대표 · 임원 · 조직장이 별도 서버 구축이나 복잡한 초기 환경 설정 없이(`uv`만으로 3분 기동 · 추후 `git`/`node`/`pnpm` 점진 확장) 내 PC 폴더에서 바로 실무 효용을 체감할 수 있는 **로컬 불변 팩토리 스타터 템플릿(`Apache License 2.0`)**입니다. **`Antigravity` · `OpenAI Codex` · `Claude Code`** 3대 에이전트와 **`Windows 10/11` · `macOS`** 양대 OS의 100% 공식 표준 하네스를 따르며, 공식 **`OKF v0.3`** 지식함 3종(`okf-consume` · `okf-generate` · `okf-garden`)과 **`build-harness`**를 기본 내장해 추후 실무자 워크샵이나 전사 AX 도입 시 축적된 `kb/`와 `.agents/skills/`를 **변환 없이 100% 그대로 승계**할 수 있습니다.
+`executive-desk-template` v1.1.0은 대표 · 임원 · 조직장이 별도의 서버를 구축하거나 복잡한 개발 지식을 배우지 않아도, 내 PC 폴더 하나에서 바로 업무를 맡기고 결과를 받아볼 수 있는 **경영진 전용 AI 비서실 시작 템플릿**입니다. **`Antigravity` · `Claude Code` · `OpenAI Codex`** 3대 AI 에이전트와 **`Windows 10/11` · `macOS`** 양대 운영체제를 모두 지원합니다. 통화 · 회의 녹음 정리, 계약서 독소조항과 외주·노무 리스크 사전 점검, 영업 현황 대시보드 제작, 우리 회사 맞춤 AI 직무 채용까지 내 PC 안에서 안전하게 처리하며, 추후 실무자 워크샵이나 전사 AX 도입 단계로 확장할 때도 그동안 쌓아 둔 경영 기록과 업무 매뉴얼을 **변환 없이 100% 그대로 승계**할 수 있습니다.
 
 > 공개 AX 실무 웹 핸드북 『AI에게 일 맡기는 법』: **https://ax.maskit.co.kr/handbook/**  
 > 실무자 장기 내재화 워크샵 템플릿: **https://github.com/MaskitOfficial/workshop-desk-template**  
@@ -10,40 +10,65 @@
 
 ---
 
-## 1. 3분 Zero-CLI 퀵스타트 (`Windows 10/11` & `macOS`)
+## 1. 경영진 AI 비서실이 바로 해주는 5가지 일
 
-> **3분 기동에는 `uv` 1줄 설치만으로 충분합니다.** `git`이 없는 순정 노트북(`.zip` 다운로드)에서도 자동으로 **Gitless 로컬 모드**로 폴백하여 중단 없이 비서실을 생성하며, 추후 Git 세이브포인트·`build-harness` 형제 프로젝트·선택형 MCP로 확장할 때는 공용 4종 표준 스택(`git` · `uv` · `node` · `pnpm`)을 단계적으로 추가할 수 있습니다.
+비서실을 만들면 대표 · 임원 업무에 바로 투입할 수 있는 **내장 5대 경영 참모**가 기본 장착됩니다.
+
+| 내장 참모 (스킬명) | 비서실이 대신해 주는 일 | 만들어지는 결과물 |
+| :--- | :--- | :--- |
+| **통화 · 회의 녹음 정리**<br>(`voice-to-decision`) | 별도 유료 API 키 없이 **아이폰 음성메모(`.m4a`)와 회의 녹취록(`.txt`, `.md`, `.srt`, `.vtt`)을 내 PC에서 바로 분석**해 확정된 의사결정, 담당자 전달용 지시문, 대표가 직접 확인할 미결 항목으로 깔끔하게 나눠 정리합니다. | `kb/decisions/` (의사결정 기록)<br>`exports/memos/` (지시문 초안)<br>`kb/tracking/` (대표 확인 대기) |
+| **계약서 독소조항 & 노무 점검**<br>(`contract-labor-guard`) | 미리 입력한 우리 회사 협상 레드라인(`kb/references/company-profile.md`) 기준으로 용역 · 공급 · 비밀유지계약서(NDA) **10대 독소조항**과 **프리랜서 3.3% 원천징수 · 근로자성 위험**을 사전 점검합니다. 거래처 수정 요청 메일 초안을 작성해 주고, 고액 계약 · 소송 · 해고 등 고위험 사안은 AI가 결론 내리지 않고 즉시 중단(`STOP_ESCALATE`)한 뒤 전문가 상담 브리프를 작성합니다. | `exports/briefs/` (변호사·노무사 상담 브리프)<br>`exports/memos/` (거래처 수정 요청 메일 초안) |
+| **서류함 정리 & 영업 대시보드**<br>(`inbox-organizer`) | 서류 투입구(`inbox/`)에 쌓인 견적서 · 계약 내역 · 영업 표를 한글 엑셀 호환 기준 원장(`workspace/crm/*.csv`)에 **중복 없이 자동으로 병합 · 갱신**합니다. 계약이 확정된 매출과 아직 서명 전인 예상 파이프라인을 엄격히 분리하고 부가세 10%와 건수 합계까지 자동 검산한 뒤, 인터넷 없이 브라우저에서 바로 열리는 1장짜리 로컬 HTML 경영 대시보드를 만들어 줍니다. | `workspace/crm/*.csv` (기준 원장)<br>`exports/dashboards/*.html` (단일 로컬 HTML 대시보드) |
+| **우리 회사 맞춤 AI 직무 채용**<br>(`hire-role`) | 회계 · 인사 · CS · 영업 등 기존 회사 자료가 들어 있는 폴더를 **원본 0바이트 수정 없는 100% 읽기 전용**으로 살펴본 뒤(`.csv`, `.xlsx`, `.docx`, `.hwpx` 양식 구조 파악), 대표님과 합의한 4요소 업무매뉴얼을 갖춘 새 맞춤 AI 직무(`.agents/skills/role-<직무명>/`)를 즉시 추가합니다. | `.agents/skills/role-*/SKILL.md`<br>`kb/references/company-profile.md` (참모 목록 자동 갱신) |
+| **비서실 자체 교차 감사**<br>(`cross-audit`) | 시크릿 · 주민등록번호 같은 민감 정보 노출 여부, 부가세 10% 계산 오류, 법무·노무 고지 배너 누락, 폴더 설정 이상을 자동 점검하고, 별도의 독립 읽기 전용 검토 에이전트가 우리 회사 협상 기준 이탈 여부를 한 번 더 교차 확인합니다. | 독립 교차 감사 리포트 |
+
+이 밖에도 비서실에는 두 가지 기본 토대가 함께 포함되어 총 9종의 활성 기능이 조화롭게 작동합니다.
+
+- **내장 경영 기억장부 관리 3종 (`OKF v0.3`: `okf-consume` · `okf-generate` · `okf-garden`)**: 회사 프로필 · 협상 기준 · 의사결정 · 핵심 현안을 표준 지식함(`kb/`)에 체계적으로 저장 · 조회 · 검증하고, 끝난 작업물과 오래된 로그는 `archive/`로 분리 보관해 원문 유실 없이 기억장부를 건강하게 유지합니다.
+- **전용 프로젝트 작업장 확장 (`build-harness`)**: 비서실 안에 두기 큰 별도 업무나 개발 프로젝트가 생기면 옆 폴더(`../<프로젝트명>`)에 같은 보안 · 3대 에이전트 호환 기준을 갖춘 전용 작업장을 만들어 연결해 줍니다.
+
+---
+
+## 2. 3분 시작하기 (Quickstart: Windows 10/11 & macOS)
+
+> **처음 3분 시작에는 터미널 명령을 외울 필요가 없습니다.** `git`이 설치되어 있지 않은 일반 사무용 노트북(`.zip` 다운로드)에서도 자동으로 **Gitless 로컬 모드**로 끝까지 진행됩니다.
 
 ### 방법 A. 비개발자 권장 (`.zip` 다운로드 · 터미널 명령 0줄)
 
-1. 이 저장소에서 **Code → Download ZIP**으로 내려받은 뒤, **`C:\workspace`**(Windows) 또는 **`~/workspace`**(macOS) 같은 로컬 전용 폴더에 **압축을 완전히 풉니다.**
-   - *주의*: `Downloads` 폴더, 압축 미리보기 임시 폴더(`Temp`), 또는 `OneDrive` · `iCloud` · `Dropbox` · `Google Drive` 동기화 폴더 안에는 두지 마세요.
-   - Windows `[모두 압축 풀기]`로 2겹 폴더(`executive-desk-template-main\executive-desk-template-main`)가 생겼다면 **`AGENTS.md`와 `00_3분만에_시작하는_법.html`이 보이는 진짜 안쪽 폴더**를 엽니다.
-2. 폴더 안의 **`00_3분만에_시작하는_법.html`**을 더블클릭해 브라우저로 엽니다(외부 서버·CDN 전송 0% 단일 로컬 HTML — 현재 경로의 이중 압축 · `Downloads` · `OneDrive` 함정을 자동 진단하고 `[현재 폴더 정확한 경로 복사]` 버튼과 첫날 프롬프트를 제공합니다).
-3. 선호하는 AI 에이전트(`Antigravity` · `Claude Code` · `Codex`)에서 **진짜 안쪽 폴더**를 연 뒤(`File → Open Folder...`), 채팅창에 **`안녕`** 두 글자만 입력합니다.
-4. 4가지 짧은 질문(폴더 이름, 회사·조직 개요, 계약 협상 레드라인, 1순위 현안)에 답하면 상위 폴더에 나만의 독립 비서실 **`../<이름>-desk`**가 자동 생성됩니다.
-5. 안내에 따라 현재 템플릿 창을 닫고, 새로 만들어진 **`../<이름>-desk`** 폴더를 새로 열어 바로 업무를 시작합니다.
+1. 이 저장소 페이지 상단에서 **Code → Download ZIP**을 눌러 압축 파일을 내려받습니다.
+2. 내 PC의 로컬 전용 폴더인 **`C:\workspace`**(Windows) 또는 **`~/workspace`**(macOS)에 **압축을 완전히 풉니다.**
+   - *꼭 지켜 주세요*: `Downloads(다운로드)` 폴더, 압축 파일 미리보기 임시 폴더(`Temp`), 또는 `OneDrive` · `iCloud` · `Dropbox` · `Google Drive` 같은 클라우드 동기화 폴더 안에는 두지 마세요.
+   - Windows에서 `[모두 압축 풀기]`를 누르면 2겹 폴더(`executive-desk-template-main\executive-desk-template-main`)가 생기는 경우가 있습니다. 이때는 **`AGENTS.md`와 `00_3분만에_시작하는_법.html`이 직접 보이는 안쪽 폴더**를 사용하세요.
+3. 안쪽 폴더에 있는 **`00_3분만에_시작하는_법.html`**을 더블클릭해 웹 브라우저로 엽니다. (외부 인터넷 전송이 전혀 없는 안내 파일로, 현재 폴더 위치에 문제가 없는지 자동 진단해 주고 `[현재 폴더 정확한 경로 복사]` 버튼과 시작 가이드를 제공합니다.)
+4. 사용 중인 AI 에이전트(`Antigravity` · `Claude Code` · `OpenAI Codex`)에서 **`File → Open Folder...` (파일 → 폴더 열기)** 메뉴로 안쪽 폴더를 연 뒤, 채팅창에 **`안녕`** 두 글자만 입력합니다.
+5. AI가 묻는 짧은 질문 4가지(새 비서실 폴더 이름, 호칭과 회사 한 줄 소개, 계약 협상 레드라인, 1순위 현안과 체험 샘플 포함 여부)에 답하면, 원본 템플릿은 그대로 둔 채 상위 폴더에 대표님만의 독립 비서실 **`../<이름>-desk`**가 자동으로 만들어집니다.
+6. 완료 안내가 나오면 현재 템플릿 창을 닫고, 새로 만들어진 **`../<이름>-desk`** 폴더로 창을 전환해 바로 업무를 시작하세요.
 
-### 방법 B. 터미널 `git clone` 시작 (개발자 · 파워유저)
+### 방법 B. 개발자 · 파워유저 (`uv` 설치 & `git clone`)
 
-**1단 필수 런타임 `uv` 1줄 설치 (3분 기동 · 관리자 권한 불필요) & 2단 권장 표준 스택 (`git · node · pnpm`)**
+**1단 필수 런타임 `uv` 1줄 설치(관리자 권한 불필요 · 3분 기동에 충분) & 2단 권장 표준 스택(`git · node · pnpm` · 추후 세이브포인트 · `build-harness` · 선택형 MCP 확장 시)**
+
 ```powershell
 # Windows 10/11 (PowerShell — 비관리자 사용자 범위 지원)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-# (권장 · 세이브포인트/build-harness/MCP 확장 시)
+
+# (2단 권장 · 추후 Git 세이브포인트 / build-harness / 선택형 MCP 확장 시)
 # winget install --scope user --id Git.Git -e --source winget
 # winget install --scope user --id OpenJS.NodeJS.LTS -e --source winget
 # powershell -ExecutionPolicy ByPass -c "irm https://get.pnpm.io/install.ps1 | iex"
 ```
+
 ```bash
 # macOS (Terminal)
 curl -LsSf https://astral.sh/uv/install.sh | sh
-# (권장 · 세이브포인트/build-harness/MCP 확장 시)
+
+# (2단 권장 · 추후 Git 세이브포인트 / build-harness / 선택형 MCP 확장 시)
 # xcode-select --install   # 또는 brew install git
 # brew install node pnpm   # 또는 curl -fsSL https://get.pnpm.io/install.sh | sh -
 ```
 
-**로컬 전용 폴더에 복제 및 비서실 기동**
+**로컬 전용 폴더에 복제 및 비서실 시작**
+
 ```bash
 # Windows (PowerShell): mkdir C:\workspace -Force; cd C:\workspace
 # macOS (Terminal):     mkdir -p ~/workspace && cd ~/workspace
@@ -51,82 +76,121 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 git clone https://github.com/MaskitOfficial/executive-desk-template.git
 cd executive-desk-template
 
-# 에이전트 실행 (셋 중 선호하는 도구 선택)
+# 선호하는 AI 에이전트 실행
 # Antigravity : agy .
 # Claude Code : claude
 # Codex       : codex --add-dir ..   # 상위 폴더(../<이름>-desk) 생성을 위해 --add-dir .. 권장
 ```
-에이전트 채팅창에 `"안녕"`을 입력하면 3-Act 온보딩이 시작됩니다.
+
+에이전트 채팅창에 `"안녕"`을 입력하면 3단계 온보딩이 자동으로 시작됩니다.
 
 ---
 
-## 2. 2계층 아키텍처: 불변 팩토리 → 형제 비서실 (`../<slug>-desk`)
+## 3. 첫날 바로 써보는 지시문 5선 (Day-1 Executive Prompts)
+
+새 비서실(`../<이름>-desk`)을 열었다면 아래 지시문을 그대로 복사해 채팅창에 붙여넣어 보세요. 온보딩 때 체험 샘플을 포함했다면 `inbox/체험샘플/` 파일로 첫날 바로 시험해 볼 수 있습니다.
+
+1. **통화 녹음 · 회의록 → 결정 / 지시 / 미결 분리** (`voice-to-decision`)
+   > `inbox/`(또는 `inbox/체험샘플/`)에 넣어 둔 통화 녹음(`.m4a`)이나 회의 녹취록(`.txt`)을 분석해서 1) 확정된 의사결정 기록, 2) 담당자 전달용 실행 지시문 초안, 3) 내가 직접 확인해야 할 미결 항목으로 분리 정리해 줘.
+
+2. **용역계약서 독소조항 & 3.3% 외주·노무 사전 점검** (`contract-labor-guard`)
+   > `kb/references/company-profile.md`에 기록된 우리 회사 협상 레드라인 기준으로 `inbox/`(또는 `inbox/체험샘플/`) 계약서의 독소조항과 프리랜서 3.3% 원천징수 · 근로자성 위험을 사전 점검해 줘. 위험 등급, 고위험 시 변호사 · 노무사 상담 브리프, 거래처에 보낼 수정 요청 메일 초안까지 만들어 줘.
+
+3. **영업 · 계약 원장 정리 & 브라우저 경영 대시보드** (`inbox-organizer`)
+   > `inbox/`(또는 `inbox/체험샘플/`)의 영업 · 계약 표를 `workspace/crm/` 기준 원장에 중복 없이 병합 · 갱신해 줘. 확정 계약액과 미서명 예상 파이프라인을 분리하고 부가세 10%까지 검산한 뒤, 인터넷 연결 없이 브라우저에서 바로 열리는 단일 HTML 경영 대시보드를 `exports/dashboards/`에 만들어 줘.
+
+4. **기존 회사 자료 폴더로 우리 회사 맞춤 AI 직무 채용** (`hire-role`)
+   > 우리 회사의 반복 경영 업무를 전담할 새 AI 직무를 채용하고 싶어. 내가 알려 주는 기존 회사 자료 폴더를 원본 수정 없이 100% 읽기 전용으로 먼저 살펴본 뒤, 4요소 업무매뉴얼이 담긴 맞춤 AI 직무(`role-*`)로 만들어 줘.
+
+5. **비서실 자체 교차 감사 실행** (`cross-audit`)
+   > 지금 내 비서실 전체를 대상으로 `cross-audit` 교차 감사를 실행해서 보안 · 개인정보 노출 위험, 원장 부가세 10% 수식 오류, 법무·노무 고지 배너 누락, 회사 협상 기준 이탈 여부가 없는지 확인해 줘.
+
+---
+
+## 4. 왜 안심하고 쓸 수 있나요? (보안 · 개인정보 · 법무 안전선)
+
+1. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`)**
+   - 내장된 모든 실행 스크립트와 HTML 대시보드 · 안내 파일에는 원격 텔레메트리(사용 기록 수집), 자동 버전 확인, 외부 백엔드 서버 호출, 외부 CDN · 웹폰트 로딩이 **단 한 줄도 없습니다.**
+   - 모든 파일 분석과 대시보드 생성은 내 PC 안에서만 완결되며, 자동 점검 도구가 실수로 외부 전송 코드가 섞이지 않았는지 상시 검사합니다. *(채팅창에서 AI 모델과 주고받는 대화 자체는 사용자가 선택한 AI 도구 서비스의 보안 정책을 따릅니다.)*
+
+2. **보안 이중 잠금 (`Credential Dual Lock`)**
+   - `.claude/settings.json`의 **20개 차단 규칙(`20-rule permissions.deny`)**, `.gitignore`, 그리고 커밋 전 자동 검사(`pre-commit`)가 겹겹이 작동해 `.env`, `.env.local`, `.dev.vars`, 비밀키(`*.pem`, `*.key`, `*.p12`, `*.pfx`) 파일의 열람 · 편집 · 저장소 유출을 차단합니다(`.env.example` 빈칸 양식만 참조).
+   - API 토큰이나 주민등록번호 패턴이 문서에 섞여 있으면 저장 전에 자동으로 감지해 차단합니다.
+
+3. **개인정보보호법 제28조의8 (개인정보의 국외 이전) 대비**
+   - 해외 상용 AI 모델에 문서를 입력할 때 불필요한 개인정보가 국외로 이전되지 않도록, **주민등록번호나 실연락처 · 주소 · 급여가 결합된 민감 열은 `inbox/` 투입 전에 미리 삭제(`Drop`)한 사본을 사용**하는 것을 제1원칙으로 안내합니다.
+
+4. **변호사법 · 공인노무사법 · 세무사법 안전선**
+   - 모든 계약 · 노무 · 세무 사전 점검 산출물에는 **`[AI 사전 점검 고지]`** 면책 배너가 필수 포함되며, 법률 · 노무 · 세무 최종 자문이 아닌 **경영진 사전 점검 체크리스트**로만 활용합니다. *(실제 점검 산출물에는 주의 표시와 함께 배너가 자동 부착되며 교차 감사가 누락 여부를 검증합니다.)*
+   - 소송 · 내용증명 · 주주간계약(SHA) · 투자/M&A · 해고/징계/임금체불/근로자성 분쟁 · 회사 설정 기준액 초과 고액 계약 등 고위험 레드라인이 감지되면 AI는 자체 결론을 즉시 중단(**`STOP_ESCALATE`**)하고, 변호사 · 노무사 · 세무사에게 그대로 전달할 사실관계와 질문지 브리프(`exports/briefs/`)를 작성합니다.
+
+---
+
+## 5. 내 비서실 폴더 이해하기 & 3단계 성장 사다리
+
+온보딩을 마치면 작업 폴더 안에 **원본 템플릿**과 **내 비서실** 두 폴더가 나란히 놓입니다. `executive-desk-template`은 비서실을 찍어내는 **깨끗한 원본 틀(온보딩 전후 0바이트 불변)**이며, 실제로 매일 업무를 쌓는 곳은 바로 옆에 만들어지는 **`../<이름>-desk`**입니다.
 
 ```text
 workspace/
-├── executive-desk-template/      # [불변 팩토리] 읽기 전용 원본 템플릿 (심볼릭 링크 0건, 온보딩 중 0바이트 변경)
-└── ceo-desk/                     # [내 전용 비서실] setup-desk(provision_desk.py)가 생성한 독립 작업장
-    ├── 00_빠른시작_가이드.html    # 내 비서실 맞춤 프롬프트 1클릭 치트시트 (외부 전송 0% 단일 로컬 HTML)
-    ├── AGENTS.md ↔ CLAUDE.md     # 경영진 수석 참모 헌장 (OS 네이티브 링크 + Auto-Heal)
-    ├── .agents/skills/ ↔ .claude/skills  # 내장 9종 스킬(OKF v0.3 3종 + build-harness + 5대 참모) + 동적 role-*
-    ├── inbox/                    # 서류 · 통화녹음 드래그앤드롭 투입구 (Git 제외)
-    ├── workspace/                # contracts/ · crm/ · operations/ 민감 실무 작업실 (Git 제외)
-    ├── kb/                       # 정식 OKF v0.3 경영 기억장부 (references/company-profile.md 단일 정본)
-    ├── archive/                  # Layer 2 아카이브 (runs/ 완료 작업물 · logs/ 순환 로그 보관)
-    └── exports/                  # briefs/(변호사·노무사·AX전환) · dashboards/(로컬 HTML) · memos/(지시문·메일)
+├── executive-desk-template/      # [원본 틀] 읽기 전용 원본 템플릿 (온보딩 중 0바이트 변경)
+└── ceo-desk/                     # [내 비서실] 매일 업무와 의사결정을 쌓는 독립 작업장
+    ├── 00_빠른시작_가이드.html    # 내 비서실 맞춤 1클릭 프롬프트 치트시트 (더블클릭으로 열기)
+    ├── inbox/                    # 통화녹음(.m4a) · 계약서 · 영업 CSV 투입구 (Git 자동 제외)
+    ├── workspace/                # contracts/ · crm/ · operations/ 민감 실무 작업실 (Git 자동 제외)
+    ├── kb/                       # 회사 기준 · 의사결정 · 현안 · 확인 대기가 쌓이는 경영 기억장부
+    ├── archive/                  # 끝난 일회성 작업물(runs/) · 오래된 로그(logs/) 보관 서고
+    └── exports/                  # 변호사·노무사·AX 브리프(briefs/) · 대시보드(dashboards/) · 지시문(memos/)
 ```
 
-| 구분 | `executive-desk-template` (Factory Mode) | `../<slug>-desk` (Active Executive Desk) |
-| :--- | :--- | :--- |
-| **역할** | 비서실을 찍어내는 **불변 템플릿 원본** (온보딩 전후 변경 `0`건) | 매일 의사결정 · 계약 점검 · 원장 관리를 누적하는 **내 전용 비서실** |
-| **Git · Gitless** | `.git` 있는 복제본과 `.zip` 압축 해제본 모두 지원 | `git` 보유 시 `git init -b main` + 4종 POSIX 훅 장착 / 미설치 시 **Gitless 모드(`.desk/mode.json`)** 자동 완주 |
-| **`.claude/skills`** | `.agents/skills/`의 바이트 동일 **물리 미러** (`0` 심볼릭 링크 · 10종 스킬) | **OS 네이티브 라이브 링크** (macOS 심볼릭 링크 / Windows NTFS Junction · 9종 활성 + `role-*` 즉시 반영) |
-| **`CLAUDE.md`** | 일반 파일 `@AGENTS.md\n` (정확히 `11`바이트, `0` 심볼릭 링크) | **OS 네이티브 라이브 링크** (macOS 심볼릭 링크 / Windows NTFS Hardlink + SHA-256 롤백 보호 & Auto-Heal) |
+| 폴더 / 파일 | 쉽게 이해하는 용도 |
+| :--- | :--- |
+| **`00_빠른시작_가이드.html`** | 우리 회사 설정이 반영된 실전 지시문 1클릭 복사 가이드 (외부 전송 0% 단일 로컬 HTML) |
+| **`inbox/`** | 검토할 계약서, 아이폰 통화 녹음(`.m4a`), 회의 녹취록, 영업 CSV를 끌어다 놓는 서류 투입구 |
+| **`workspace/`** | 계약서 검토 작업본(`contracts/`), 영업 기준 원장(`crm/`), 운영 자료(`operations/`) 보관실 |
+| **`kb/`** | 회사 프로필 · 협상 레드라인 정본(`kb/references/company-profile.md`), 의사결정(`decisions/`), 핵심 현안(`tracks/`), 확인 대기(`tracking/`) |
+| **`archive/`** | 완료된 일회성 작업물(`runs/`)과 오래된 변경 이력(`logs/`)을 분리 보관하는 서고 |
+| **`exports/`** | 전문가 상담 · 전사 AX 브리프(`briefs/`), 브라우저 경영 대시보드(`dashboards/`), 지시문 · 수정 협의 메일 초안(`memos/`) |
+
+### 3단계 성장 사다리 & `STAGE 02 / STAGE 03` 100% 무변환 승계
+
+1. **1단계 — 비서실 내부 반복 업무 확장 (`hire-role`)**: 자주 반복되는 사내 경영 업무가 생기면 기존 폴더를 읽기 전용으로 스캔해 맞춤 AI 직무(`.agents/skills/role-<직무명>/`)를 추가합니다.
+2. **2단계 — 독립 프로젝트 작업장 분리 (`build-harness`)**: 비서실 안에 두기 큰 별도 제품 · 코드 · 문서 파이프라인이 생기면 옆 폴더(`../<프로젝트명>`)에 같은 보안 · 3대 에이전트 호환 기준의 전용 워크스페이스를 분리 구축합니다.
+3. **3단계 — 로컬 경계를 넘는 전사 과업 전환 (`AX 전환 브리프`)**: 24시간 웹 · 결제 서비스, 전사 공용 DB · 권한 분리, ERP · 사내 메신저 실시간 자동화 등 로컬 개인 비서실 범위를 넘는 과업은 외부 전송 없이 로컬에 요구사항 정의서 초안(`exports/briefs/YYYY-MM-DD-ax-transition-brief.md`)을 정리합니다.
+
+- **`STAGE 01 → STAGE 02 → STAGE 03` 100% 무변환 승계**: 이 비서실(`STAGE 01`)은 국제 표준 업무 스킬(`.agents/skills/`)과 공식 `OKF v0.3` 지식함(`kb/`)을 그대로 사용합니다. 추후 임직원 실무 워크샵(`STAGE 02`: [`MaskitOfficial/workshop-desk-template`](https://github.com/MaskitOfficial/workshop-desk-template) · 공개 교본 [『AI에게 일 맡기는 법』](https://ax.maskit.co.kr/handbook/))이나 전사 Multi-Workspace 본부 지휘 및 시스템 전환(`STAGE 03`: [마스킷(Maskit)](https://maskit.co.kr))으로 확장할 때 기존에 쌓아 둔 `kb/`와 `.agents/skills/`를 **변환 비용 0으로 100% 그대로 이어서** 쓸 수 있습니다.
 
 ---
 
-## 3. 내장 5대 경영 참모 + 정식 `OKF v0.3` 3종 코어 + `build-harness` (활성 9종)
+## 6. 자주 묻는 질문 (FAQ)
 
-모든 스킬은 국제 표준 `Agent Skills` (`.agents/skills/<name>/SKILL.md`, `name == 폴더명`)로 작성되었으며, 표준 `uv run --script` 런타임으로 실행되고 **데이터 외부 전송 `0%` (`R-E1`)** 안전선을 준수합니다.
+**Q1. Windows에서 ZIP을 풀었더니 폴더 안에 같은 이름의 폴더가 또 생겼어요 (2겹 폴더). 어떻게 하나요?**  
+`executive-desk-template-main\executive-desk-template-main`처럼 2겹으로 풀렸다면, **`AGENTS.md`와 `00_3분만에_시작하는_법.html`이 직접 보이는 안쪽 폴더**를 AI 에이전트에서 여시면 됩니다. 안쪽 폴더에서 `"안녕"`으로 온보딩을 진행하면 생성 스크립트가 2겹 래퍼를 자동 감지해 바깥 상위 경로에 새 비서실을 안전하게 만들어 줍니다.
 
-| 스킬 (`name`) | 역할 및 핵심 실무 기능 | 주요 산출물 |
-| :--- | :--- | :--- |
-| **`voice-to-decision`** | 외부 API 키 없이 Apple 음성메모 `.m4a`(ISO BMFF `tsrp` 대본 아톰 직접 파싱) 및 녹취록 `.txt`/`.md`/`.srt`/`.vtt`를 분석해 확정 결정 · 지시문 · 미결 항목으로 분리 | `kb/decisions/` (ADR 초안)<br>`exports/memos/` (지시문)<br>`kb/tracking/` (확인 대기) |
-| **`contract-labor-guard`** | `kb/references/company-profile.md` 협상 레드라인 기준으로 용역 · 공급 · NDA **10대 독소조항** 및 **노무 3.3% 원천징수 · 근로자성 징후** 사전 점검. 고위험 Red-Line 감지 시 `STOP_ESCALATE` | `exports/briefs/` (변호사·노무사 상담 브리프)<br>`exports/memos/` (수정 협의 메일 초안) |
-| **`inbox-organizer`** | `inbox/` 투입 서류 정리, UTF-8 BOM `.csv` **Primary-Key Upsert**(중복 집계 `0`건 · 무손실 컬럼 확장 · Excel 잠금 안전 처리) 및 `[행 수 · 확정/미서명 분리 · 부가세 10%]` 검산 통과 단일 로컬 HTML 대시보드 생성 | `workspace/crm/*.csv`<br>`exports/dashboards/*.html` |
-| **`hire-role`** | 기존 회사 자료 폴더를 **100% 읽기 전용**으로 스캔(`.csv`/`.xlsx`/`.docx`/`.hwpx` 구조 요약, 원본 `0`바이트 불변)하고 합의된 4요소 업무매뉴얼을 표준 `.agents/skills/role-<slug>/` 스킬로 즉시 채용 | `.agents/skills/role-*/SKILL.md`<br>`kb/references/company-profile.md` 로스터 갱신 |
-| **`cross-audit`** | 결정론 감사(하네스 · 데이터 외부 전송 `0%` · 시크릿/주민번호 · 면책 배너 · 부가세 검산 · `OKF v0.3` 검증) + 3대 에이전트 **빌트인 읽기 전용 서브에이전트** 의미 교차 검증 | 독립 감사 리포트<br>(`MISSING_WORKLOG` 같은 독소 차단 없음) |
-| **`okf-consume`**<br>**`okf-generate`**<br>**`okf-garden`** | 공식 **`OKF v0.3`** 지식함 3종: 신뢰 등급·최신성 조회(`scan.py`), 생성·개정·엄격 검증(`validate.py kb --strict`), 4축 건강 감사·역링크 추적·`archive/` 퇴역(`audit_okf.py`, `move_okf.py`) | `kb/{tracking,tracks,decisions,references}/`<br>`archive/{runs,logs}/` |
-| **`build-harness`** | 비서실 내부 범위를 넘는 전용 실행 워크스페이스(`../<slug>`)를 **Tri-Agent × Cross-OS** 표준 하네스로 진단·배선·검증(`verify_harness.py`) | 형제 프로젝트 `../<slug>` 표준 하네스 |
+**Q2. 내 PC에 Git이 설치되어 있지 않아도 쓸 수 있나요?**  
+네, 문제없이 끝까지 쓸 수 있습니다. `git`이 없는 순정 노트북에서도 온보딩이 자동으로 **Gitless 로컬 모드(`.desk/mode.json`)**로 완주되어 모든 참모 기능과 지식함 관리를 바로 사용할 수 있습니다. 추후 변경 이력 세이브포인트가 필요해지면 `git`을 설치한 뒤 새 비서실 폴더에서 `git init -b main`과 `uv run --script scripts/sync_desk.py --init`을 실행해 Git 모드로 확장할 수 있습니다.
 
----
+**Q3. 왜 `OneDrive`, `iCloud` 같은 클라우드 폴더나 `Downloads` 폴더에 두면 안 되나요?**  
+`Downloads` 폴더는 실수로 정리 · 삭제되기 쉽고, 압축 파일 미리보기 임시 폴더(`Temp`)는 창을 닫으면 작업물이 사라질 수 있습니다. 또한 `OneDrive` · `iCloud` · `Dropbox` · `Google Drive` 동기화 폴더 안에 두면 민감한 로컬 원장이 의도치 않게 외부 클라우드로 동기화되거나 파일 잠금 · 링크 충돌 오류가 생길 수 있습니다. 반드시 `C:\workspace`(Windows) 또는 `~/workspace`(macOS) 같은 순수 로컬 폴더에 두세요.
 
-## 4. 데이터 외부 전송 `0%` (`R-E1`) · 보안 · 개인정보 · 법무/노무 안전선
+**Q4. 노트북과 사무실 PC 등 다른 PC에서도 내 비서실을 이어서 쓰고 싶어요.**  
+Git 모드로 생성한 경우 본인 또는 조직 전용 **Private(비공개) GitHub 저장소**를 연결해 여러 PC에서 이어 쓸 수 있습니다 *(Public 공개 저장소 절대 금지)*. `.env`, 비밀키, `inbox/` 원본, `workspace/` 민감 파일은 `.gitignore`와 `pre-commit` 검사가 자동으로 제외하므로 경영 기억장부(`kb/`)와 맞춤 스킬만 안전하게 동기화됩니다. 정확한 연결 명령어는 생성된 `../<이름>-desk/README.md` 안내를 참고하세요.
 
-1. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`) & 3단계 확장 사다리**:
-   - 원격 텔레메트리, 자동 버전 체크, 원격 서버 API 호출, HTML 외부 CDN/웹폰트 로딩이 **단 한 줄도 없습니다.**
-   - `scripts/check_desk.py` 단일 정본(`SSoT`, `cross-audit`에서 직접 재사용)이 실수 유출 방지(`Accidental Leak Guard`) 기준으로 모든 `.py`의 직접 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외), `subprocess`/`os` 및 셸의 `curl`/`wget`·인라인 `node -e fetch` 호출(일반 `npm`/`pnpm`/`npx`/`node`는 허용), PEP 723 `.py.lock` 무결성, `.html`/`.css`/`.js` 외부 CDN·`fetch` 요청을 정적 차단합니다.
-   - **3단계 확장 사다리**: ① 비서실 내부 반복 직무는 **`hire-role`**(`role-*`) → ② 전용 실행 폴더/프로젝트 분리는 **`build-harness`**(`../<slug>`) → ③ 24시간 웹·결제 서비스·전사 공용 DB·ERP 실시간 자동화 등 로컬 경계를 넘는 과업은 외부 전송 없이 로컬에 **`exports/briefs/YYYY-MM-DD-ax-transition-brief.md`** 요구사항 정의서 초안만 작성합니다.
-2. **보안 이중 잠금 (`Credential Dual Lock`) & `개인정보보호법 제28조의8`**:
-   - `.claude/settings.json`의 20-rule `permissions.deny`가 `.env` · `.env.local` · `.dev.vars` · `*.pem` · `*.key` · `*.p12` · `*.pfx` 열람·편집을 물리 차단하고(`.env.example`은 열람 가능), `pre-commit` 및 `check_desk.py`가 API 토큰 · `.env` 비밀값 · 주민등록번호를 전수 차단합니다.
-   - 해외 상용 AI 모델 전송 시 `개인정보보호법 제28조의8(개인정보의 국외 이전)` 회피를 위해 불필요한 개인정보 열과 결합 재식별 열은 투입 전 **사전 열 삭제(`Drop`)**를 원칙으로 합니다.
-3. **변호사법 · 공인노무사법 · 세무사법 준수 안전선**:
-   - 모든 계약 · 노무 · 세무 사전 점검 산출물은 **`⚠️ [AI 사전 점검 고지]`** 면책 배너를 의무 포함하며, 법률·노무·세무 최종 자문이 아닌 **경영진 사전 점검 체크리스트**로만 활용합니다.
-   - 소송 · 내용증명 · 주주간계약(`SHA`)/투자/M&A · 해고/징계/임금체불/근로자성 분쟁 · 회사 설정 기준액 초과 고액 계약 등 고위험 Red-Line 감지 시 AI가 자체 결론을 내리지 않고 즉시 **`STOP_ESCALATE`**로 전환해 전문가에게 전달할 사실관계·질문지 브리프(`exports/briefs/`)를 작성합니다.
+**Q5. 나중에 노션(Notion) · 슬랙(Slack) 같은 외부 도구(MCP)를 연결하고 싶을 때는 어떻게 하나요?**  
+기본 상태에서는 데이터 외부 전송 0%를 지키기 위해 외부 연동이 모두 꺼져 있습니다. 추후 `STAGE 02` 확장 단계에서 선택형 MCP 연동이 필요해지면, AI 채팅창에 토큰을 절대 붙여넣지 말고 **사람이 직접 텍스트 편집기로 새 비서실의 `.env` 파일에 토큰을 입력**한 뒤 `uv run --script scripts/sync_desk.py`를 실행하세요. `.env` 파일은 AI 에이전트 열람과 Git 저장이 이중 차단됩니다.
 
 ---
 
-## 5. `STAGE 02 / STAGE 03` 확장 로드맵 (100% 무변환 승계)
+## 7. IT · 보안 담당자 참고: 기술 검증 명령어 & 라이선스
 
-경영진 세미나에서 구축한 `../<slug>-desk`는 공식 `OKF v0.3` 지식 포맷과 `Agent Skills` 국제 표준을 그대로 사용하므로, 향후 조직 전체로 AX를 확장할 때 **기존 자산 변환 비용이 `0`**입니다.
+### 핵심 기술 아키텍처 요약
 
-- **`STAGE 01 · 경영진 개인 AI 비서실 자립`** *(현재 템플릿)*: 데이터 외부 전송 `0%` 로컬 환경에서 의사결정·계약 사전점검·영업 원장 대시보드·맞춤 직무 채용을 1인 경영진 수준에서 즉각 내재화합니다.
-- **`STAGE 02 · 임직원 실무 워크샵 & 선택형 MCP 확장`**: 팀별 실무자 내재화가 필요해지면 [`MaskitOfficial/workshop-desk-template`](https://github.com/MaskitOfficial/workshop-desk-template)과 공개 교본 [『AI에게 일 맡기는 법』](https://ax.maskit.co.kr/handbook/) 기반으로 부서별 Agentic Workspace, 자동 검증 게이트, 선택형 사내 도구 MCP(`.env` 기반)를 확장합니다.
-- **`STAGE 03 · Multi-Workspace 본부 지휘 및 전사 AX 시스템 전환`**: 경영진 비서실을 **본부(`HQ: What & Why`)**로 두고 `build-harness`로 부서·제품·데이터별 **전문 워크스페이스(`../<slug>`, `How`)**를 연결하거나, 로컬 경계를 넘는 전사 시스템 전환 시 `exports/briefs/`에 축적된 요구사항 브리프를 토대로 [마스킷(Maskit)](https://maskit.co.kr)과 전사 AX 구축을 연계할 수 있습니다.
+- **R-E1 실수 유출 방지 (`Accidental Leak Guard`, 단일 SSoT `scripts/check_desk.py`)**: `cross-audit`에서도 동일 엔진을 재사용합니다. 모든 `.py`의 직접 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 예외), `subprocess`/`os` 및 셸의 `curl`/`wget` · 인라인 `node -e fetch`(일반 `npm`/`pnpm`/`npx`/`node` 실행 허용), PEP 723 `.py.lock` 무결성, `.html`/`.css`/`.js` 외부 CDN · `fetch` 요청을 정적 차단합니다 *(적대적 코드 격리는 OS · 에이전트 런타임 샌드박스 경계)*.
+- **R-E5 2단 점진 런타임**: 1단 필수 `uv`(`uv run --script ...`로 관리자 권한 없이 즉시 실행, `OKF v0.3` · `build-harness`는 고정 `pyyaml==6.0.5` SHA-256 lockfile 사용) + 2단 권장 표준 스택(`git` · `node` · `pnpm`, 사전 진단 시 비차단 안내, `git` 부재 시 Gitless 모드 완주).
+- **Factory vs. Active Desk 링크 구조**:
+  - **Factory Mode (`executive-desk-template`, 10종 스킬)**: Windows 비관리자 `.zip` · `git clone` 호환을 위해 **심볼릭 링크 `0`건** 유지 (`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` = `.agents/skills/` 바이트 동일 물리 미러).
+  - **Active Desk Mode (`../<slug>-desk`, 활성 9종 + `role-*`)**: OS 네이티브 링크 자동 적용 (macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink + SHA-256 롤백 보호 & Auto-Heal).
 
----
-
-## 6. 점검 명령어 치트시트 & 라이선스
+### 기술 점검 명령어 모음
 
 ```bash
 # 1. Act 1 읽기 전용 사전 진단 (런타임 · 이중 압축/Downloads/클라우드 경로 · R-E1 점검)
@@ -135,15 +199,21 @@ uv run --script scripts/check_desk.py --preflight
 # 2. 템플릿 전체 건강 · 표준 하네스 · 보안 · R-E1 · OKF v0.3 자가 진단
 uv run --script scripts/check_desk.py
 
-# 3. 템플릿 유지보수 시 스킬 물리 미러 동기화 및 검증
+# 3. 템플릿 유지보수 시 스킬 물리 미러 동기화 및 검증 (Factory 모드 0 symlinks 확인)
 uv run --script scripts/sync_desk.py
 uv run --script scripts/sync_desk.py --check-only
 
-# 4. 지식함(kb/) OKF v0.3 엄격 검증 및 4축 건강 감사
+# 4. 결정론 교차 감사 (보안 · 개인정보 · 면책 배너 · 부가세 10% 원장 · OKF v0.3)
+uv run --script .agents/skills/cross-audit/scripts/audit_desk.py --check-samples
+
+# 5. 지식함(kb/) OKF v0.3 엄격 검증 및 4축 건강 감사
 uv run --script .agents/skills/okf-generate/scripts/validate.py kb --strict
 uv run --script .agents/skills/okf-garden/scripts/audit_okf.py kb --strict --json
+
+# 6. Tri-Agent × Cross-OS 표준 하네스 읽기 전용 진단
+uv run --script .agents/skills/build-harness/scripts/verify_harness.py --diagnose .
 ```
 
 ### 라이선스 (`License`)
 
-`executive-desk-template`은 [`Apache License 2.0`](./LICENSE) (`Copyright 2026 Maskit Inc.`) 라이선스 하에 배포됩니다. Apache License 2.0 제6조(`Section 6. Trademarks`)에 따라, 출처 표시에 필요한 통상적이고 합리적인 범위를 넘어 `Maskit` / `마스킷` 상호·상표·로고에 대한 사용 권한은 부여되지 않습니다.
+`executive-desk-template`은 [`Apache License 2.0`](./LICENSE) (`Copyright 2026 Maskit Inc.`) 라이선스 하에 배포됩니다. Apache License 2.0 제6조(`Section 6. Trademarks`)에 따라, 출처 표시에 필요한 통상적이고 합리적인 범위를 넘어 `Maskit` / `마스킷` 상호 · 상표 · 로고에 대한 사용 권한은 부여되지 않습니다.
