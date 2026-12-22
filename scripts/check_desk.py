@@ -87,7 +87,11 @@ ALLOWED_PYYAML_SCRIPT_PATHS = frozenset({
     ".claude/skills/build-harness/scripts/verify_harness.py",
 })
 ALLOWED_PYYAML_LOCK_PATHS = frozenset(f"{p}.lock" for p in ALLOWED_PYYAML_SCRIPT_PATHS)
-ALLOWED_PYYAML_DEPS = ["pyyaml==6.0.5"]
+ALLOWED_PYYAML_DEP_RE = re.compile(
+    r"^pyyaml(?:\s*(?:==|>=|<=|~=|!=|>|<)\s*[0-9A-Za-z._*+-]+(?:\s*,\s*(?:==|>=|<=|~=|!=|>|<)\s*[0-9A-Za-z._*+-]+)*)?$",
+    re.IGNORECASE,
+)
+SHA256_HASH_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
 ALLOWED_PEP723_KEYS = frozenset({"requires-python", "dependencies"})
 ALLOWED_LOCK_URL_PREFIXES = ("https://pypi.org/simple", "https://files.pythonhosted.org/")
 SUSPICIOUS_URL_PREFIXES = ("http://", "https://", "ftp://", "git+", "file://", "ssh://")
@@ -1053,6 +1057,10 @@ def _is_allowed_urllib_parse(kind: str, base: str, alias_name: str = "") -> bool
     return False
 
 
+def _is_allowed_pyyaml_deps(deps_clean: list[str]) -> bool:
+    return len(deps_clean) == 1 and bool(ALLOWED_PYYAML_DEP_RE.match(deps_clean[0]))
+
+
 def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
     issues: list[str] = []
     try:
@@ -1072,11 +1080,13 @@ def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
         src = pkg.get("source")
         if isinstance(src, dict) and src == {"virtual": "."}:
             continue
-        name = str(pkg.get("name", "")).lower()
-        ver = str(pkg.get("version", ""))
-        if name != "pyyaml" or ver != "6.0.5":
+        raw_name = pkg.get("name")
+        name = raw_name.strip().lower() if isinstance(raw_name, str) else ""
+        raw_ver = pkg.get("version")
+        ver = raw_ver.strip() if isinstance(raw_ver, str) else ""
+        if name != "pyyaml" or not ver:
             issues.append(
-                f"R-E1 unauthorized package in uv lockfile {lock_rel}: {name!r}=={ver!r} (only pyyaml==6.0.5 allowed)."
+                f"R-E1 unauthorized package in uv lockfile {lock_rel}: {name!r}=={ver!r} (only pyyaml allowed)."
             )
             continue
         found_pyyaml = True
@@ -1084,9 +1094,30 @@ def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
             issues.append(
                 f"R-E1 unauthorized package source in uv lockfile {lock_rel}: {src!r}."
             )
+        artifacts: list[dict[str, Any]] = []
+        hash_ok = True
+        sdist = pkg.get("sdist")
+        if sdist is not None:
+            if isinstance(sdist, dict):
+                artifacts.append(sdist)
+            else:
+                hash_ok = False
+        wheels = pkg.get("wheels")
+        if wheels is not None:
+            if isinstance(wheels, list) and all(isinstance(w, dict) for w in wheels):
+                artifacts.extend(wheels)
+            else:
+                hash_ok = False
+        if not hash_ok or not artifacts or not all(
+            isinstance(item.get("hash"), str) and bool(SHA256_HASH_RE.match(item["hash"]))
+            for item in artifacts
+        ):
+            issues.append(
+                f"R-E1 uv lockfile {lock_rel} missing valid sha256 hash for pyyaml."
+            )
 
     if not found_pyyaml:
-        issues.append(f"R-E1 uv lockfile {lock_rel} missing pinned pyyaml==6.0.5 entry.")
+        issues.append(f"R-E1 uv lockfile {lock_rel} missing locked pyyaml entry.")
 
     def _walk_lock(val: Any, key_path: str = "") -> None:
         if isinstance(val, dict):
@@ -1156,11 +1187,11 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
             continue
         deps_clean = [d.strip() for d in deps]
         if rel_posix in ALLOWED_PYYAML_SCRIPT_PATHS:
-            if deps_clean not in ([], ALLOWED_PYYAML_DEPS):
+            if deps_clean and not _is_allowed_pyyaml_deps(deps_clean):
                 issues.append(
                     f"R-E1 unauthorized PEP 723 dependencies in allowlisted core script {rel_posix}: {deps_clean!r}"
                 )
-            elif deps_clean == ALLOWED_PYYAML_DEPS and desk_root is not None:
+            elif deps_clean and desk_root is not None:
                 lock_path = desk_root / f"{rel_posix}.lock"
                 if not lock_path.is_file():
                     issues.append(f"R-E1 missing sibling uv lockfile for {rel_posix}: {rel_posix}.lock")
@@ -1170,7 +1201,7 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
             if deps_clean:
                 issues.append(
                     f"R-E1 unauthorized PEP 723 dependencies in {rel_posix}: {deps_clean!r} "
-                    "(only allowlisted core scripts may declare pyyaml==6.0.5)"
+                    "(only allowlisted core scripts may declare lockfile-pinned pyyaml)"
                 )
     return issues
 

@@ -185,7 +185,7 @@ Git 모드로 생성한 경우 본인 또는 조직 전용 **Private(비공개) 
 ### 핵심 기술 아키텍처 요약
 
 - **R-E1 실수 유출 방지 (`Accidental Leak Guard`, 단일 SSoT `scripts/check_desk.py`)**: `cross-audit`에서도 동일 엔진을 재사용합니다. 모든 `.py`의 직접 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 예외), `subprocess`/`os` 및 셸의 `curl`/`wget` · 인라인 `node -e fetch`(일반 `npm`/`pnpm`/`npx`/`node` 실행 허용), PEP 723 `.py.lock` 무결성, `.html`/`.css`/`.js` 외부 CDN · `fetch` 요청을 정적 차단합니다 *(적대적 코드 격리는 OS · 에이전트 런타임 샌드박스 경계)*.
-- **R-E5 2단 점진 런타임**: 1단 필수 `uv`(`uv run --script ...`로 관리자 권한 없이 즉시 실행, `OKF v0.3` · `build-harness`는 고정 `pyyaml==6.0.5` SHA-256 lockfile 사용) + 2단 권장 표준 스택(`git` · `node` · `pnpm`, 사전 진단 시 비차단 안내, `git` 부재 시 Gitless 모드 완주).
+- **R-E5 2단 점진 런타임**: 1단 필수 `uv`(`uv run --script ...`로 관리자 권한 없이 즉시 실행, `OKF v0.3` · `build-harness`는 락파일 고정 `PyYAML` SHA-256 lockfile 사용) + 2단 권장 표준 스택(`git` · `node` · `pnpm`, 사전 진단 시 비차단 안내, `git` 부재 시 Gitless 모드 완주).
 - **Factory vs. Active Desk 링크 구조**:
   - **Factory Mode (`executive-desk-template`, 10종 스킬)**: Windows 비관리자 `.zip` · `git clone` 호환을 위해 **심볼릭 링크 `0`건** 유지 (`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` = `.agents/skills/` 바이트 동일 물리 미러).
   - **Active Desk Mode (`../<slug>-desk`, 활성 9종 + `role-*`)**: OS 네이티브 링크 자동 적용 (macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink + SHA-256 롤백 보호 & Auto-Heal).

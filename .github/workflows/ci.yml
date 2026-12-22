@@ -444,7 +444,7 @@ jobs:
                   for fname in all_neg_names:
                       assert fname in aud_joined, f"audit_desk.py missed R-E1 vector {fname}:\n{aud_joined}"
 
-                  # 5 Targeted lockfile & PEP 723 tamper tests (including build-harness/scripts/verify_harness.py.lock missing & tampered URL)
+                  # 6 Targeted lockfile & PEP 723 tamper tests (including validate.py.lock hash & build-harness/scripts/verify_harness.py.lock missing/tampered URL)
                   def assert_lock_tamper_blocked(case_name: str, expected_substr: str, mutate_fn) -> None:
                       tdir = e2e_root / f"neg-lock-{case_name}"
                       shutil.copytree(REPO_ROOT, tdir, ignore=shutil.ignore_patterns(".git"))
@@ -500,9 +500,19 @@ jobs:
                   def _mutate_scan_extra_dep(tdir: Path) -> None:
                       sp = tdir / ".agents/skills/okf-consume/scripts/scan.py"
                       txt = sp.read_text(encoding="utf-8")
-                      assert '"pyyaml==6.0.5"' in txt
+                      assert '"pyyaml>=6.0,<7"' in txt
                       sp.write_text(
-                          txt.replace('"pyyaml==6.0.5"', '"pyyaml==6.0.5", "requests"', 1),
+                          txt.replace('"pyyaml>=6.0,<7"', '"pyyaml>=6.0,<7", "requests"', 1),
+                          encoding="utf-8",
+                          newline="\n",
+                      )
+
+                  def _mutate_validate_lock_hash(tdir: Path) -> None:
+                      lp = tdir / ".agents/skills/okf-generate/scripts/validate.py.lock"
+                      txt = lp.read_text(encoding="utf-8")
+                      assert 'hash = "sha256:' in txt
+                      lp.write_text(
+                          txt.replace('hash = "sha256:', 'hash = "corrupted:', 1),
                           encoding="utf-8",
                           newline="\n",
                       )
@@ -522,6 +532,7 @@ jobs:
 
                   assert_lock_tamper_blocked("tool-uv-sources", ".agents/skills/okf-generate/scripts/validate.py", _mutate_tool_uv_sources)
                   assert_lock_tamper_blocked("validate-lock-url", ".agents/skills/okf-generate/scripts/validate.py.lock", _mutate_validate_lock_url)
+                  assert_lock_tamper_blocked("validate-lock-hash", ".agents/skills/okf-generate/scripts/validate.py.lock", _mutate_validate_lock_hash)
                   assert_lock_tamper_blocked("scan-extra-dep", ".agents/skills/okf-consume/scripts/scan.py", _mutate_scan_extra_dep)
                   assert_lock_tamper_blocked("verify-harness-missing-lock", ".agents/skills/build-harness/scripts/verify_harness.py.lock", _mutate_verify_harness_missing_lock)
                   assert_lock_tamper_blocked("verify-harness-lock-url", ".agents/skills/build-harness/scripts/verify_harness.py.lock", _mutate_verify_harness_lock_url)
@@ -601,7 +612,7 @@ jobs:
                   assert not pc_bad_settings_json["overall_pass"]
                   assert "deprecated colon-syntax" in "\n".join(pc_bad_settings_json["issues"]), pc_bad_settings_json["issues"]
 
-                  print("[E2E 2/13 PASS] Lean R-E1 SSoT positive (urllib.parse + benign npm/pnpm/npx/node/uv/heredoc) + 23 Accidental-Leak vectors + 5 lockfile tamper tests (incl. verify_harness.py.lock) + pre-commit/settings guards & 14 scripts --help exit 0 (0 %%)")
+                  print("[E2E 2/13 PASS] Lean R-E1 SSoT positive (urllib.parse + benign npm/pnpm/npx/node/uv/heredoc) + 23 Accidental-Leak vectors + 6 lockfile tamper tests (incl. validate.py.lock hash & verify_harness.py.lock) + pre-commit/settings guards & 14 scripts --help exit 0 (0 %%)")
 
                   # E2E 3/13: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
                   ws_dir = e2e_root / "workspace"
