@@ -67,6 +67,7 @@ jobs:
           import stat
           import subprocess
           import sys
+          import unicodedata
           import uuid
           import zipfile
           from pathlib import Path
@@ -218,7 +219,7 @@ jobs:
               base_env["PYTHONDONTWRITEBYTECODE"] = "1"
               uv_cache_dir = base_env.get("UV_CACHE_DIR") or run([UV_BIN, "cache", "dir"], cwd=REPO_ROOT, env=base_env).stdout.strip()
 
-              # E2E 1/12: Factory Integrity (0 symlinks, 0 CRLF, 0 non-standard dirs, 10 skills mirrored, archive/)
+              # E2E 1/13: Factory Integrity (0 symlinks, 0 CRLF, 0 non-standard dirs, 10 skills mirrored, archive/)
               ls_s = run([GIT_BIN, "-c", "core.quotePath=false", "ls-files", "-s"], cwd=REPO_ROOT).stdout
               symlinks_git = [
                   ln for ln in ls_s.splitlines() if ln.strip() and ln.split(None, 3)[0] == "120000"
@@ -271,7 +272,7 @@ jobs:
               e2e_root.mkdir(parents=True, exist_ok=True)
 
               try:
-                  # E2E 2/12: No Outbound Exfiltration (R-E1) positive + negative guard (check_desk + audit_desk) & --help exit 0 across all 14 scripts
+                  # E2E 2/13: No Outbound Exfiltration (R-E1) positive + negative guard (check_desk + audit_desk) & --help exit 0 across all 14 scripts
                   all_scripts = [
                       "scripts/check_desk.py",
                       "scripts/sync_desk.py",
@@ -596,7 +597,7 @@ jobs:
 
                   print("[E2E 2/13 PASS] R-E1 No-Exfiltration positive (urllib.parse + 5 benign shell lines) + 89 adversarial traps + 4 OKF tamper + git mv & pre-commit /usr/bin/curl (check_desk+audit_desk) & 14 scripts --help exit 0 (0 %%)")
 
-                  # E2E 3/12: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
+                  # E2E 3/13: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
                   ws_dir = e2e_root / "workspace"
                   ws_dir.mkdir(parents=True, exist_ok=True)
                   factory_clone = ws_dir / "executive-desk-template"
@@ -753,7 +754,7 @@ jobs:
                   assert run([GIT_BIN, "status", "--porcelain"], cwd=ceo_desk).stdout.strip() == ""
                   print("[E2E 3/13 PASS] Immutable Factory -> ../ceo-desk clean-HOME spawn (9 active skills, OKF v0.3, archive/, 4 samples)")
 
-                  # E2E 4/12: Double-ZIP wrapper auto-escape, Downloads/OneDrive WARN, Temp/.zip hard block
+                  # E2E 4/13: Double-ZIP wrapper auto-escape, Downloads/OneDrive WARN, Temp/.zip hard block
                   double_parent = e2e_root / "double-test" / "executive-desk-template-main"
                   double_inner = double_parent / "executive-desk-template-main"
                   shutil.copytree(factory_clone, double_inner, ignore=shutil.ignore_patterns(".git"))
@@ -819,7 +820,7 @@ jobs:
                   assert blocked_temp.returncode != 0, "Temp/.zip preview spawn must fail non-zero"
                   print("[E2E 4/13 PASS] Double-ZIP auto-escape, Downloads/OneDrive WARN & Temp/.zip hard block")
 
-                  # E2E 5/12: Gitless .zip fallback
+                  # E2E 5/13: Gitless .zip fallback
                   gitless_root = e2e_root / "gitless-area"
                   gitless_factory = gitless_root / "executive-desk-template"
                   shutil.copytree(factory_clone, gitless_factory, ignore=shutil.ignore_patterns(".git"))
@@ -847,7 +848,7 @@ jobs:
                   run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=gitless_desk, env=base_env)
                   print("[E2E 5/13 PASS] Gitless .zip provisioning, OS links & check_desk PASS")
 
-                  # E2E 6/12: Live OS-native skill & instruction link parity without sync_desk
+                  # E2E 6/13: Live OS-native skill & instruction link parity without sync_desk
                   live_dir = ceo_desk / ".agents" / "skills" / "live-probe"
                   live_dir.mkdir(parents=True, exist_ok=True)
                   live_txt = "---\nname: live-probe\ndescription: live visibility test\n---\n# Probe\n"
@@ -857,7 +858,7 @@ jobs:
                   assert run([GIT_BIN, "status", "--porcelain"], cwd=ceo_desk).stdout.strip() == ""
                   print("[E2E 6/13 PASS] OS-native live .claude/skills link parity & clean git status")
 
-                  # E2E 7/12: windows-fallback NTFS Junction/Hardlink, atomic heal, rollback guard, conflict, cp949
+                  # E2E 7/13: windows-fallback NTFS Junction/Hardlink, atomic heal, rollback guard, conflict, cp949
                   run(
                       [
                           UV_BIN,
@@ -917,7 +918,7 @@ jobs:
                   run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=ceo_desk, env=env_cp949)
                   print("[E2E 7/13 PASS] windows-fallback hardlink/junction, heal, rollback guard, conflict & cp949")
 
-                  # E2E 8/12: voice-to-decision real local parsing (.m4a tsrp & .txt)
+                  # E2E 8/13: voice-to-decision real local parsing (.m4a tsrp & .txt)
                   m4a_out = json.loads(
                       run(
                           [
@@ -951,7 +952,7 @@ jobs:
                   assert txt_out["utterance_count"] >= 10, txt_out
                   print("[E2E 8/13 PASS] voice-to-decision real .m4a tsrp (5 utterances) & .txt parsing")
 
-                  # E2E 9/12: contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% calc & disclaimer check
+                  # E2E 9/13: contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% calc & disclaimer check
                   clg_script = ".agents/skills/contract-labor-guard/scripts/check_redlines.py"
                   toxic_res = json.loads(
                       run(
@@ -1055,7 +1056,7 @@ jobs:
                   assert calc33["net_pay_krw"] == 2901000
                   print("[E2E 9/13 PASS] contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% & disclaimer")
 
-                  # E2E 10/12: inbox-organizer Primary-Key Upsert, lock staging, migrate-columns & standalone local HTML dashboard
+                  # E2E 10/13: inbox-organizer Primary-Key Upsert, lock staging, migrate-columns & standalone local HTML dashboard
                   org_script = ".agents/skills/inbox-organizer/scripts/ledger_upsert.py"
                   crm_csv = ceo_desk / "workspace" / "crm" / "sales-pipeline.csv"
                   shutil.copyfile(ceo_desk / "inbox" / "체험샘플" / "샘플_영업파이프라인_원장.csv", crm_csv)
@@ -1239,7 +1240,7 @@ jobs:
                   assert dash_html.is_file()
                   print("[E2E 10/13 PASS] inbox-organizer PK upsert, lock staging, lossless migrate & standalone local HTML dashboard")
 
-                  # E2E 11/12: hire-role read-only folder scan (.csv/.xlsx/.docx/.hwpx) & dynamic role-advisory skill
+                  # E2E 11/13: hire-role read-only folder scan (.csv/.xlsx/.docx/.hwpx) & dynamic role-advisory skill
                   legacy_dir = e2e_root / "legacy-company-docs"
                   create_fixture_office_files(legacy_dir)
                   scan_res = json.loads(
@@ -1304,7 +1305,7 @@ jobs:
                   assert post_scaf_val["errors"] == 0 and post_scaf_val["warnings"] == 0, post_scaf_val
                   print("[E2E 11/13 PASS] hire-role read-only .csv/.xlsx/.docx/.hwpx scan & live role-advisory skill (OKF v0.3 valid)")
 
-                  # E2E 12/12: cross-audit (No MISSING_WORKLOG + 6 violation traps), pre-commit, pre-push & 2nd-PC clone
+                  # E2E 12/13: cross-audit (No MISSING_WORKLOG + 6 violation traps), pre-commit, pre-push & 2nd-PC clone
                   audit_script = ".agents/skills/cross-audit/scripts/audit_desk.py"
                   # Clean pass even with no daily worklog for a later date
                   run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env)
@@ -1405,14 +1406,13 @@ jobs:
                   k1_audit = ".agents/skills/okf-garden/scripts/audit_okf.py"
                   k1_move = ".agents/skills/okf-garden/scripts/move_okf.py"
 
-                  # 13a. Git Mode — Normal pass (exit 0) on synthesis hub edit & staged pre-commit
+                  # 13a. Git Mode — Normal pass (exit 0) on synthesis hub edit, staged pre-commit & backticked money anchor delta
                   ceo_overview = ceo_desk / "kb" / "tracks" / "q1-contracts" / "overview.md"
                   ceo_overview_orig = ceo_overview.read_text(encoding="utf-8")
-                  ceo_overview.write_text(
-                      ceo_overview_orig + "\n- Gate K1 loss-check normal pass verification note.\n",
-                      encoding="utf-8",
-                      newline="\n",
+                  ceo_overview_with_budget = (
+                      ceo_overview_orig + "\n- 기준 예산: `405,368,000원` (Gate K1 loss-check normal pass).\n"
                   )
+                  ceo_overview.write_text(ceo_overview_with_budget, encoding="utf-8", newline="\n")
                   run([GIT_BIN, "add", "kb/tracks/q1-contracts/overview.md"], cwd=ceo_desk)
                   lc_ok_wt = json.loads(
                       run(
@@ -1448,7 +1448,28 @@ jobs:
                       ).stdout
                   )
                   assert pc_k1_ok["overall_pass"] is True, pc_k1_ok
-                  run([GIT_BIN, "reset", "-q", "HEAD", "--", "kb/tracks/q1-contracts/overview.md"], cwd=ceo_desk)
+                  run([GIT_BIN, "commit", "-m", "docs(kb): record baseline budget for anchor delta"], cwd=ceo_desk, env=base_env)
+
+                  # Backticked money anchor delta: `405,368,000원` -> `450,000,000원` must report KRW:405368000 removed & KRW:450000000 added
+                  ceo_overview.write_text(
+                      ceo_overview_with_budget.replace("`405,368,000원`", "`450,000,000원`", 1),
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  lc_money = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", k1_audit, "kb", "--loss-check", "--base", "HEAD", "--json"],
+                          cwd=ceo_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  ov_rep = next(
+                      (r for r in lc_money["reports"] if r["path"] == "tracks/q1-contracts/overview.md"),
+                      None,
+                  )
+                  assert ov_rep is not None, lc_money
+                  assert "KRW:405368000" in ov_rep["anchor_delta"]["money_removed"], ov_rep["anchor_delta"]
+                  assert "KRW:450000000" in ov_rep["anchor_delta"]["money_added"], ov_rep["anchor_delta"]
                   run([GIT_BIN, "checkout", "--", "kb/tracks/q1-contracts/overview.md"], cwd=ceo_desk)
 
                   # 13b. Git Mode — Evidence hard-block (exit 1) + pre-commit block + --allow-evidence-edit override
@@ -1539,6 +1560,68 @@ jobs:
 
                   run([GIT_BIN, "reset", "-q", "HEAD", "--", "kb/tracking/2026-12-15-work-tracking.md"], cwd=ceo_desk)
                   run([GIT_BIN, "checkout", "--", "kb/tracking/2026-12-15-work-tracking.md"], cwd=ceo_desk)
+
+                  # 13b-ko. Korean-named kb/tracking/2026-12-22-회의록.md pre-commit evidence hard-block (exit 1)
+                  ko_rel = "kb/tracking/2026-12-22-회의록.md"
+                  ko_tracking = ceo_desk / ko_rel
+                  ko_fm = (
+                      "---\n"
+                      'type: "Tracking"\n'
+                      'title: "2026-12-22 경영 회의록"\n'
+                      'description: "경영진 주간 의사결정 회의록 원본 스냅샷."\n'
+                      'tags: ["tracking", "meeting"]\n'
+                      "generated:\n"
+                      '  by: "process:e2e-test"\n'
+                      '  at: "2026-12-22T00:00:00Z"\n'
+                      "---\n"
+                  )
+                  ko_body = (
+                      "\n# 2026-12-22 경영 회의록\n\n"
+                      "## 안건 및 확정 사항\n\n"
+                      "- 1분기 용역 계약 선금 기준 30% 유지 확정.\n"
+                      "- 주요 거래처 연간 계약 예산 `120,000,000원` 한도 승인.\n"
+                      "- 검수 완료 후 30일 이내 현금 지급 조건 고수.\n"
+                      "- 원천 지식재산권 유보 조항 미충족 시 재협의 지시.\n"
+                  )
+                  ko_tracking.write_text(ko_fm + ko_body, encoding="utf-8", newline="\n")
+                  tracking_idx = ceo_desk / "kb" / "tracking" / "index.md"
+                  tracking_idx.write_text(
+                      tracking_idx.read_text(encoding="utf-8").rstrip("\n")
+                      + "\n- [2026-12-22 경영 회의록](./2026-12-22-회의록.md) - 경영진 주간 의사결정 회의록 원본 스냅샷.\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  run([GIT_BIN, "add", ko_rel, "kb/tracking/index.md"], cwd=ceo_desk)
+                  run([GIT_BIN, "commit", "-m", "docs(kb): add Korean meeting tracking record"], cwd=ceo_desk, env=base_env)
+
+                  ko_tracking.write_text(
+                      ko_fm + "\n# 2026-12-22 경영 회의록\n\n한 줄 요약.\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  run([GIT_BIN, "add", ko_rel], cwd=ceo_desk)
+                  pc_ko_block = run(
+                      [UV_BIN, "run", "--script", "scripts/check_desk.py", "--pre-commit", "--json"],
+                      cwd=ceo_desk,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert pc_ko_block.returncode == 1, pc_ko_block.stdout + pc_ko_block.stderr
+                  pc_ko_json = json.loads(pc_ko_block.stdout)
+                  assert pc_ko_json["overall_pass"] is False, pc_ko_json
+                  pc_ko_joined = unicodedata.normalize("NFC", "\n".join(pc_ko_json["issues"]))
+                  assert "EVIDENCE BLOCKED" in pc_ko_joined, pc_ko_joined
+                  assert "2026-12-22-회의록.md" in pc_ko_joined, pc_ko_joined
+                  assert "OKF v0.3 validation failed" not in pc_ko_joined, pc_ko_joined
+                  blocked_ko_commit = run(
+                      [GIT_BIN, "commit", "-m", "should block Korean evidence truncation"],
+                      cwd=ceo_desk,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert blocked_ko_commit.returncode != 0, "Korean evidence truncation must be blocked by pre-commit"
+                  run([GIT_BIN, "reset", "-q", "HEAD", "--", ko_rel], cwd=ceo_desk)
+                  run([GIT_BIN, "checkout", "--", ko_rel], cwd=ceo_desk)
 
                   # 13c. Unborn HEAD handling (check_desk.py --pre-commit + audit_okf.py --loss-check --staged)
                   unborn_parent = e2e_root / "unborn-area"
@@ -1663,7 +1746,74 @@ jobs:
                   assert gl_block_explicit.returncode == 1, gl_block_explicit.stdout + gl_block_explicit.stderr
                   assert len(json.loads(gl_block_explicit.stdout)["evidence_violations"]) == 1
 
-                  print("[E2E 13/13 PASS] Gate K1 OKF Rewrite Loss-Check (Git normal/evidence-block/pre-commit/unborn-HEAD + Gitless move_okf snapshot)")
+                  # move_okf.py snapshot rotation (--max-backups 2) and symlink/traversal refusal
+                  snap_r2 = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", k1_move, "snapshot", "kb", gl_overview_rel, "--max-backups", "2", "--json"],
+                          cwd=gitless_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  snap_r3 = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", k1_move, "snapshot", "kb", gl_overview_rel, "--max-backups", "2", "--json"],
+                          cwd=gitless_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert snap_r2["files_saved"] == 1 and len(snap_r3["pruned_backups"]) >= 1, snap_r3
+                  snap_dirs_left = [
+                      p.name
+                      for p in (gitless_desk / ".desk" / "backups").iterdir()
+                      if p.is_dir() and re.match(r"^\d{8}-\d{6}(?:-\d+)?$", p.name)
+                  ]
+                  assert len(snap_dirs_left) == 2, f"Expected 2 rotated backups, found {snap_dirs_left}"
+
+                  snap_trav = run(
+                      [UV_BIN, "run", "--script", k1_move, "snapshot", "kb", "../AGENTS.md", "--json"],
+                      cwd=gitless_desk,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert snap_trav.returncode != 0, "snapshot must refuse path traversal outside bundle_root"
+
+                  kb_link = gitless_desk / "kb-link"
+                  try:
+                      os.symlink(gitless_desk / "kb", kb_link, target_is_directory=True)
+                  except OSError:
+                      assert os.name == "nt", "os.symlink failed unexpectedly on POSIX"
+                      run(["cmd", "/c", "mklink", "/J", str(kb_link), str(gitless_desk / "kb")], cwd=gitless_desk)
+                  try:
+                      snap_bundle_sym = run(
+                          [UV_BIN, "run", "--script", k1_move, "snapshot", "kb-link", gl_overview_rel, "--json"],
+                          cwd=gitless_desk,
+                          env=base_env,
+                          expect_ok=False,
+                      )
+                      assert snap_bundle_sym.returncode != 0, "snapshot must refuse symlink/junction bundle_root"
+                  finally:
+                      rmtree_force(kb_link)
+
+                  sym_file = gitless_desk / "kb" / "symlink-probe.md"
+                  sym_file_created = False
+                  try:
+                      os.symlink(gl_overview, sym_file)
+                      sym_file_created = True
+                  except OSError:
+                      assert os.name == "nt", "file os.symlink failed unexpectedly on POSIX"
+                  if sym_file_created:
+                      try:
+                          snap_file_sym = run(
+                              [UV_BIN, "run", "--script", k1_move, "snapshot", "kb", "symlink-probe.md", "--json"],
+                              cwd=gitless_desk,
+                              env=base_env,
+                              expect_ok=False,
+                          )
+                          assert snap_file_sym.returncode != 0, "snapshot must refuse symlinked target file"
+                      finally:
+                          rmtree_force(sym_file)
+
+                  print("[E2E 13/13 PASS] Gate K1 OKF Rewrite Loss-Check (Git normal/backtick-money/evidence-block/Korean-pre-commit/unborn-HEAD + Gitless snapshot rotation & symlink/traversal refusal)")
               finally:
                   rmtree_force(e2e_root)
 
