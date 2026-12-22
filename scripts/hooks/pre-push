@@ -20,7 +20,7 @@ CLEAN_URL=$(printf '%s' "$REMOTE_URL" | sed 's:/*$::')
 case "$CLEAN_URL" in
   */executive-desk-template|*/executive-desk-template.git|*:executive-desk-template|*:executive-desk-template.git|*/workshop-desk-template|*/workshop-desk-template.git|*:workshop-desk-template|*:workshop-desk-template.git)
     cat >&2 <<'EOF'
-[MaskitSec Push Guard] 템플릿 원본 저장소(executive-desk-template / workshop-desk-template)로의 git push가 차단되었습니다.
+[Push Guard] 템플릿 원본 저장소(executive-desk-template / workshop-desk-template)로의 git push가 차단되었습니다.
 
 개인 비서실을 백업하거나 다른 PC와 동기화하려면:
   1. GitHub에서 본인 또는 조직 전용 Private(비공개) 저장소를 새로 생성하세요 (Public 공개 저장소 금지).

@@ -13,7 +13,7 @@ description: "1-Time 3-Act Executive Onboarding for MaskitOfficial/executive-des
 
 - **원본 템플릿 `0`바이트 불변 보장**: `executive-desk-template` 내부에서 `.env` 생성, `AGENTS.md` / `README.md` 덮어쓰기, `setup-desk` 삭제, 사용자 개인 데이터(`kb/`, `inbox/`, `workspace/`, `exports/`) 기록을 **절대 수행하지 않습니다.**
 - **형제 독립 비서실 생성 (`../<slug>-desk`)**: 실제 비서실은 상위 안전 로컬 폴더에 새 폴더 `../<slug>-desk`(예: `../ceo-desk`)로 생성되며, OS 네이티브 라이브 링크와 `kb/references/company-profile.md` 단일 정본이 장착됩니다.
-- **`node` · `pnpm` 불필요 · 데이터 외부 전송 `0%`**: 경영진 노트북에 Node.js나 pnpm 설치를 요구하지 않으며, 경량 `uv` 1줄 설치만으로 `OKF v0.3` 검증까지 즉시 실행할 수 있습니다. `git`이 없는 순정 PC에서도 **Gitless 모드(`.desk/mode.json`)**로 중단 없이 완주합니다.
+- **2단 점진 런타임(`uv` 3분 기동 필수 + `git · node · pnpm` 권장) · 데이터 외부 전송 `0%`**: 첫 3분 셋업은 관리자 권한이 필요 없는 경량 `uv` 1줄 설치만으로 `OKF v0.3` 검증까지 즉시 완료합니다(`git`이 없는 순정 PC에서도 **Gitless 모드(`.desk/mode.json`)**로 중단 없이 완주). `git` · `node` · `pnpm`은 추후 세이브포인트 · `build-harness` 형제 프로젝트 · 선택형 MCP 확장을 위한 권장 표준 스택으로 사전 진단 시 비차단 안내만 제공합니다.
 - **평이 비즈니스 한국어**: 개발 전문용어 대신 대표·임원이 즉시 이해할 수 있는 간결한 비즈니스 언어로 진행합니다.
 
 ---
@@ -29,7 +29,7 @@ uv run --script scripts/check_desk.py --preflight
 ### 사전 진단 결과별 대응 가이드
 
 1. **`uv`가 설치되지 않은 경우**:
-   - 관리자 권한이 필요 없는 **`uv` 1줄 설치 명령**을 먼저 안내합니다 (`node` · `pnpm` 설치는 절대 안내하지 마세요 — `OKF v0.3` 공식 스크립트 검증에 `uv`가 표준 런타임입니다):
+   - 관리자 권한이 필요 없는 **`uv` 1줄 설치 명령**을 먼저 안내합니다 (`uv`만으로 3분 온보딩과 `OKF v0.3` 검증이 완주되며, `git` · `node` · `pnpm`은 Act 1 사전 진단에서 미설치여도 차단하지 않고 추후 확장용 권장 표준 스택으로만 안내합니다):
      - **Windows (PowerShell)**: `powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"`
      - **macOS (Terminal)**: `curl -LsSf https://astral.sh/uv/install.sh | sh`
    - **Pure-Agent Fallback (사내 보안 정책으로 `uv` 설치 자체가 차단된 PC)**:
@@ -43,8 +43,8 @@ uv run --script scripts/check_desk.py --preflight
        6) 빈 작업 및 아카이브 폴더 `.gitkeep`: `inbox/.gitkeep`, `workspace/{.gitkeep,contracts/.gitkeep,crm/.gitkeep,operations/.gitkeep}`, `exports/{.gitkeep,briefs/.gitkeep,dashboards/.gitkeep,memos/.gitkeep}`, `archive/{runs/.gitkeep,logs/.gitkeep}`
        7) 체험 샘플 포함 선택 시 텍스트 샘플 3종(`.md`, `.txt`, `.csv`)을 `inbox/체험샘플/`에 복사하고, 바이너리 파일인 `샘플_통화메모_아이폰녹음.m4a`는 파일 탐색기에서 직접 `inbox/체험샘플/`로 복사해 쓰시도록 안내합니다.
        8) 추후 PC에 `uv`가 설치되면 새 비서실 안에서 `uv run --script scripts/sync_desk.py --init`을 한 번 실행해 OS 네이티브 링크로 자동 전환할 수 있음을 함께 안내합니다.
-2. **`git` 미설치 `[WARN]`인 경우**:
-   - 셋업을 멈추지 마세요! `git`이 없어도 **Gitless 로컬 모드**로 모든 기능을 바로 쓸 수 있음을 안내하고(추후 원할 때 `winget install --id Git.Git -e --source winget` 또는 `xcode-select --install`로 추가 가능), 곧바로 Act 2로 넘어갑니다.
+2. **`git` 미설치 `[WARN]` 또는 `node`/`pnpm` 미설치 `[INFO]`인 경우**:
+   - 셋업을 멈추지 마세요! `git`이 없어도 **Gitless 로컬 모드**로 모든 기능을 바로 쓸 수 있으며(`winget install --scope user --id Git.Git -e --source winget` 또는 `xcode-select --install`로 추후 추가 가능), `node` · `pnpm` 역시 추후 `build-harness` 형제 프로젝트나 선택형 MCP 확장 시 추가하는 권장 표준 스택(비차단)이므로 곧바로 Act 2로 넘어갑니다.
 3. **경로 함정 경고(`double-zip-wrapper` · `temp-or-zip-preview` · `downloads-folder` · `cloud-sync-folder`) 발생 시**:
    - **`.zip` 임시 미리보기(`Temp`)**: 반드시 압축을 영구 로컬 폴더(`Windows: C:\workspace` / `macOS: ~/workspace`)에 먼저 푼 뒤 진행하거나, Act 3에서 `--parent-dir`로 영구 로컬 폴더를 지정하도록 안내합니다.
    - **Windows 2겹 압축 해제(`executive-desk-template-main/executive-desk-template-main`)**: `provision_desk.py`가 바깥 래퍼 폴더를 자동 탈출해 상위 경로에 생성함을 안내합니다.

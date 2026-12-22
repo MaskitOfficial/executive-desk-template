@@ -579,6 +579,9 @@
           <div>24시간 웹·결제, 전사 공용 DB·권한 분리, ERP 실시간 자동화 등 로컬 경계를 넘는 과업은 외부 전송 없이 로컬 요구사항 정의서 초안으로 정리합니다.</div>
         </div>
       </div>
+      <p style="margin: 14px 0 0; font-size: 13px; color: var(--muted);">
+        ※ <strong>2단 점진 런타임 안내</strong>: 첫 3분 셋업은 경량 표준 도구 <code>uv</code>만으로 바로 시작할 수 있으며(<code>git</code>이 없어도 Gitless 로컬 모드로 중단 없이 동작), 추후 Git 세이브포인트·형제 프로젝트(<code>build-harness</code>)·외부 도구(MCP)로 확장할 때 4종 권장 표준 스택(<code>git</code> · <code>uv</code> · <code>node</code> · <code>pnpm</code>)을 필요에 따라 추가하시면 됩니다.
+      </p>
     </section>
 
     <footer class="footer">

@@ -16,7 +16,7 @@
 템플릿 팩토리와 여기에서 생성되는 모든 경영진 비서실(`../<slug>-desk`)에서 `Antigravity` · `OpenAI Codex` · `Claude Code` 3대 에이전트는 아래 수칙을 항상 준수합니다:
 
 1. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`) & 3단계 확장 사다리**:
-   - 원격 백엔드 호출, 텔레메트리, 자동 버전 체크, 외부 CDN/웹폰트 로딩, 임의 데이터 외부 반출을 일절 수행하지 않습니다(`check_desk.py` 및 `audit_desk.py` AST로 `urllib.request`/`http.client`/`http.cookiejar`/`urlopen`/`socket`/`requests` 등 네트워크 호출을 정적 차단하며, 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외로 허용).
+   - 원격 백엔드 호출, 텔레메트리, 자동 버전 체크, 외부 CDN/웹폰트 로딩, 임의 데이터 외부 반출을 일절 수행하지 않습니다(`scripts/check_desk.py` 단일 SSoT 경량 실수 유출 방지(`Accidental Leak Guard`)가 직접 네트워크 모듈·`subprocess`/`os` 전송 명령·HTML/CSS/JS 외부 리소스·PEP 723 `.py.lock`을 정적 차단하며, 순수 URL 문자열 파싱 `urllib.parse`와 일반 `npm`/`pnpm`/`npx`/`node` 실행은 허용 — 적대적 코드 격리는 OS/에이전트 런타임 샌드박스 경계).
    - HTML 산출물(대시보드 · 가이드)은 외부 서버·CDN 요청이 `0`건인 단일 로컬 HTML 파일로 생성합니다.
    - **3단계 확장 사다리 (`3-Tier Expansion Ladder`)**:
      - ① 비서실 내부 반복 업무: `hire-role` 스킬로 표준 직무(`.agents/skills/role-<slug>/`) 채용
@@ -33,13 +33,12 @@
      - 비개발자 경영진에게는 내부 분류 용어를 노출하지 않고 **안전 기본값 `분리 보관(Extract)`**으로 자동 분류한 뒤, 삭제·정리가 필요할 때만 **3줄 평이 한국어 예/아니오(Yes/No)** 확인을 받습니다.
    - Factory Mode(`executive-desk-template`, 총 10종 스킬)는 Windows 비관리자 `.zip` · `git clone` 1턴 기동을 위해 **심볼릭 링크 `0`건**(`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` 물리 미러)을 유지하며, 생성된 `../<slug>-desk`(활성 9종 스킬)는 OS 네이티브 링크(macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink)로 자동 전환됩니다.
 
-3. **비개발자 경량 런타임 (`R-E5`)**:
-   - `node` · `pnpm` 설치를 요구하지 않습니다.
-   - 모든 Python 스크립트(`OKF v0.3` `PyYAML` lockfile 검증 포함)는 표준 런타임 **`uv run --script ...`**로 실행합니다(관리자 권한 불필요, Windows/macOS 1줄 설치).
-   - `git`이 설치된 PC에서는 Git 세이브포인트 및 4종 POSIX 훅을 장착하고, `git`이 없는 순정 노트북(`.zip` 다운로드)에서는 **Gitless Mode**(`.desk/mode.json`)로 중단 없이 프로비저닝합니다.
+3. **2단 점진 활성화 표준 런타임 (`R-E5`: `uv` 3분 기동 필수 + `git · node · pnpm` 권장 표준 스택)**:
+   - **1단 (3분 기동 필수)**: Factory 사전 진단(Act 1) 및 모든 Python 스크립트(`OKF v0.3` · `build-harness` `PyYAML` lockfile 검증 포함)는 관리자 권한이 불필요한 **`uv run --script ...`**만으로 즉시 실행합니다.
+   - **2단 (권장 표준 스택 · 점진 확장)**: `git` · `node` · `pnpm`은 4대 데스크 공용 권장 표준 스택으로 사전 진단에서 비차단(`INFO`/`WARN`) 점검·안내합니다(공식 비관리자 `winget --scope user`/`brew`/standalone 설치 안내). Active Desk Git Mode에서는 기존처럼 `git`이 필수이며, `git`이 없는 순정 노트북(`.zip` 다운로드)에서는 **Gitless Mode**(`.desk/mode.json`)로 중단 없이 프로비저닝하고, 추후 `build-harness`·선택형 MCP 확장 시 `node`/`pnpm`을 추가합니다.
 
-4. **`MaskitSec` 보안 이중 잠금 · 개인정보보호법 제28조의8 · 법무/노무 안전선 (`R-E7`)**:
-   - `.env`, `.env.local`, `*.pem`, `*.key` 등 실제 시크릿 파일은 열람 · 출력 · 하드코딩을 절대 금지합니다(`.env.example` 빈칸 양식만 참조).
+4. **보안 이중 잠금 (`Credential Dual Lock`) · 개인정보보호법 제28조의8 · 법무/노무 안전선 (`R-E7`)**:
+   - `.env`, `.env.local`, `.dev.vars`, `*.pem`, `*.key`, `*.p12`, `*.pfx` 등 실제 시크릿 파일은 열람 · 출력 · 하드코딩을 절대 금지합니다(`.env.example` 빈칸 양식만 참조).
    - `개인정보보호법 제28조의8(개인정보의 국외 이전)` 회피를 위해 불필요한 개인정보 열과 결합 재식별 위험 조합(주민등록번호, 실연락처·주소·급여 결합 등)은 투입 전 사전 열 삭제(`Drop`)를 제1원칙으로 안내합니다.
    - 계약·노무·세무 사전 점검 산출물에는 반드시 `⚠️ [AI 사전 점검 고지]` 면책 배너를 포함하며, 소송·분쟁·주주간계약·해고/징계·기준액 초과 고액 계약 등 고위험 Red-Line 감지 시 자체 결론을 즉시 중단(`STOP_ESCALATE`)하고 전문가 상담 브리프(`exports/briefs/`)를 작성합니다.
    - 원본 파일 수정/삭제 · 외부 메일/메신저 발송 · 실운영 DB 변경 · 결제 · 원격 `git push` 등 외부 영향·비가역 작업은 반드시 사람의 최종 승인을 먼저 받습니다.

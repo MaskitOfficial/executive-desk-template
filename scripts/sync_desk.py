@@ -987,7 +987,7 @@ def install_git_hooks(desk_root: Path, hook_names: tuple[str, ...]) -> tuple[boo
     if not git_dir.is_dir():
         return True, "skipped (gitless / no .git directory)"
 
-    # Ensure global core.hooksPath does not silently disable MaskitSec hooks
+    # Ensure global core.hooksPath does not silently disable security hooks
     rc_hp, out_hp, _ = run_git(["config", "--get", "core.hooksPath"], desk_root)
     hp_val = out_hp.strip()
     if rc_hp == 0 and hp_val:
@@ -1009,7 +1009,7 @@ def install_git_hooks(desk_root: Path, hook_names: tuple[str, ...]) -> tuple[boo
         dst = hooks_dst / hook_name
         if dst.is_file():
             existing = dst.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
-            if existing != content and "scripts/check_desk.py" not in existing and "scripts/sync_desk.py" not in existing and "MaskitSec Push Guard" not in existing:
+            if existing != content and "scripts/check_desk.py" not in existing and "scripts/sync_desk.py" not in existing and "Push Guard" not in existing:
                 bak = hooks_dst / f"{hook_name}.user-backup"
                 bak.write_text(existing, encoding="utf-8", newline="\n")
                 print(f"[INFO] 기존 사용자 훅을 {bak.name}에 백업한 뒤 보안 훅을 설치했습니다.")

@@ -2,7 +2,7 @@
 
 **경영진 세미나 · 단기 워크샵 전용 — 데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`) 로컬 AI 수석 참모(Executive Chief of Staff) 표준 템플릿**
 
-`executive-desk-template` v1.1.0은 대표 · 임원 · 조직장이 별도 서버 구축이나 복잡한 개발 환경(`node`/`pnpm` 불필요) 없이 내 PC 폴더에서 바로 실무 효용을 체감할 수 있는 **로컬 불변 팩토리 스타터 템플릿(`Apache License 2.0`)**입니다. **`Antigravity` · `OpenAI Codex` · `Claude Code`** 3대 에이전트와 **`Windows 10/11` · `macOS`** 양대 OS의 100% 공식 표준 하네스를 따르며, 공식 **`OKF v0.3`** 지식함 3종(`okf-consume` · `okf-generate` · `okf-garden`)과 **`build-harness`**를 기본 내장해 추후 실무자 워크샵이나 전사 AX 도입 시 축적된 `kb/`와 `.agents/skills/`를 **변환 없이 100% 그대로 승계**할 수 있습니다.
+`executive-desk-template` v1.1.0은 대표 · 임원 · 조직장이 별도 서버 구축이나 복잡한 초기 환경 설정 없이(`uv`만으로 3분 기동 · 추후 `git`/`node`/`pnpm` 점진 확장) 내 PC 폴더에서 바로 실무 효용을 체감할 수 있는 **로컬 불변 팩토리 스타터 템플릿(`Apache License 2.0`)**입니다. **`Antigravity` · `OpenAI Codex` · `Claude Code`** 3대 에이전트와 **`Windows 10/11` · `macOS`** 양대 OS의 100% 공식 표준 하네스를 따르며, 공식 **`OKF v0.3`** 지식함 3종(`okf-consume` · `okf-generate` · `okf-garden`)과 **`build-harness`**를 기본 내장해 추후 실무자 워크샵이나 전사 AX 도입 시 축적된 `kb/`와 `.agents/skills/`를 **변환 없이 100% 그대로 승계**할 수 있습니다.
 
 > 공개 AX 실무 웹 핸드북 『AI에게 일 맡기는 법』: **https://ax.maskit.co.kr/handbook/**  
 > 실무자 장기 내재화 워크샵 템플릿: **https://github.com/MaskitOfficial/workshop-desk-template**  
@@ -12,7 +12,7 @@
 
 ## 1. 3분 Zero-CLI 퀵스타트 (`Windows 10/11` & `macOS`)
 
-> **`node` · `pnpm` 설치가 필요 없습니다.** 경량 표준 런타임 `uv` 1줄 설치만으로 모든 스크립트와 `OKF v0.3` 검증을 실행할 수 있으며, `git`이 없는 순정 노트북(`.zip` 다운로드)에서도 자동으로 **Gitless 로컬 모드**로 폴백하여 중단 없이 비서실을 생성합니다.
+> **3분 기동에는 `uv` 1줄 설치만으로 충분합니다.** `git`이 없는 순정 노트북(`.zip` 다운로드)에서도 자동으로 **Gitless 로컬 모드**로 폴백하여 중단 없이 비서실을 생성하며, 추후 Git 세이브포인트·`build-harness` 형제 프로젝트·선택형 MCP로 확장할 때는 공용 4종 표준 스택(`git` · `uv` · `node` · `pnpm`)을 단계적으로 추가할 수 있습니다.
 
 ### 방법 A. 비개발자 권장 (`.zip` 다운로드 · 터미널 명령 0줄)
 
@@ -26,16 +26,21 @@
 
 ### 방법 B. 터미널 `git clone` 시작 (개발자 · 파워유저)
 
-**표준 런타임 `uv` 1줄 설치 (필수 · 관리자 권한 불필요)**
+**1단 필수 런타임 `uv` 1줄 설치 (3분 기동 · 관리자 권한 불필요) & 2단 권장 표준 스택 (`git · node · pnpm`)**
 ```powershell
-# Windows 10/11 (PowerShell)
+# Windows 10/11 (PowerShell — 비관리자 사용자 범위 지원)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-# (선택) Git 세이브포인트 사용 시: winget install --id Git.Git -e --source winget
+# (권장 · 세이브포인트/build-harness/MCP 확장 시)
+# winget install --scope user --id Git.Git -e --source winget
+# winget install --scope user --id OpenJS.NodeJS.LTS -e --source winget
+# powershell -ExecutionPolicy ByPass -c "irm https://get.pnpm.io/install.ps1 | iex"
 ```
 ```bash
 # macOS (Terminal)
 curl -LsSf https://astral.sh/uv/install.sh | sh
-# (선택) Git 세이브포인트 사용 시: xcode-select --install
+# (권장 · 세이브포인트/build-harness/MCP 확장 시)
+# xcode-select --install   # 또는 brew install git
+# brew install node pnpm   # 또는 curl -fsSL https://get.pnpm.io/install.sh | sh -
 ```
 
 **로컬 전용 폴더에 복제 및 비서실 기동**
@@ -100,10 +105,10 @@ workspace/
 
 1. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`) & 3단계 확장 사다리**:
    - 원격 텔레메트리, 자동 버전 체크, 원격 서버 API 호출, HTML 외부 CDN/웹폰트 로딩이 **단 한 줄도 없습니다.**
-   - `scripts/check_desk.py`와 `cross-audit/scripts/audit_desk.py`가 모든 `.py` 파일의 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외)과 `.html`/`.css`/`.js` 외부 리소스 요청을 AST·정규식으로 정적 차단합니다.
+   - `scripts/check_desk.py` 단일 정본(`SSoT`, `cross-audit`에서 직접 재사용)이 실수 유출 방지(`Accidental Leak Guard`) 기준으로 모든 `.py`의 직접 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외), `subprocess`/`os` 및 셸의 `curl`/`wget`·인라인 `node -e fetch` 호출(일반 `npm`/`pnpm`/`npx`/`node`는 허용), PEP 723 `.py.lock` 무결성, `.html`/`.css`/`.js` 외부 CDN·`fetch` 요청을 정적 차단합니다.
    - **3단계 확장 사다리**: ① 비서실 내부 반복 직무는 **`hire-role`**(`role-*`) → ② 전용 실행 폴더/프로젝트 분리는 **`build-harness`**(`../<slug>`) → ③ 24시간 웹·결제 서비스·전사 공용 DB·ERP 실시간 자동화 등 로컬 경계를 넘는 과업은 외부 전송 없이 로컬에 **`exports/briefs/YYYY-MM-DD-ax-transition-brief.md`** 요구사항 정의서 초안만 작성합니다.
-2. **`MaskitSec` Dual Lock & `개인정보보호법 제28조의8`**:
-   - `.claude/settings.json`의 `permissions.deny`가 `.env` · `.env.local` · `*.pem` · `*.key` 열람·편집을 물리 차단하고(`.env.example`은 열람 가능), `pre-commit` 및 `check_desk.py`가 API 토큰 · `.env` 비밀값 · 주민등록번호를 전수 차단합니다.
+2. **보안 이중 잠금 (`Credential Dual Lock`) & `개인정보보호법 제28조의8`**:
+   - `.claude/settings.json`의 20-rule `permissions.deny`가 `.env` · `.env.local` · `.dev.vars` · `*.pem` · `*.key` · `*.p12` · `*.pfx` 열람·편집을 물리 차단하고(`.env.example`은 열람 가능), `pre-commit` 및 `check_desk.py`가 API 토큰 · `.env` 비밀값 · 주민등록번호를 전수 차단합니다.
    - 해외 상용 AI 모델 전송 시 `개인정보보호법 제28조의8(개인정보의 국외 이전)` 회피를 위해 불필요한 개인정보 열과 결합 재식별 열은 투입 전 **사전 열 삭제(`Drop`)**를 원칙으로 합니다.
 3. **변호사법 · 공인노무사법 · 세무사법 준수 안전선**:
    - 모든 계약 · 노무 · 세무 사전 점검 산출물은 **`⚠️ [AI 사전 점검 고지]`** 면책 배너를 의무 포함하며, 법률·노무·세무 최종 자문이 아닌 **경영진 사전 점검 체크리스트**로만 활용합니다.

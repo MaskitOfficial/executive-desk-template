@@ -1,7 +1,8 @@
-# Secrets, local env & private keys (MaskitSec)
+# Secrets, local env & private keys (Credential Dual Lock)
 .env
 .env.*
 !.env.example
+.dev.vars
 *.pem
 *.key
 *.p12

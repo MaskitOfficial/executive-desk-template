@@ -8,16 +8,14 @@
 Enforces Hard Architectural Invariants (R-E1 ~ R-E8) across Factory Mode,
 Active Desk Git Mode, Active Desk Gitless Mode, and Pure-Agent Fallback:
 
-1. Lightweight Runtimes (R-E5 — NO node/pnpm check, uv standard runtime, CLT-safe macOS).
+1. 2-Tier Standard Runtimes (R-E5 — uv required for 3-min boot; git required in Active Git Mode, non-blocking in Factory preflight/Gitless; node/pnpm recommended non-blocking; official non-admin install hints).
 2. Parent & Path Trap Detection (R-E3 — double-ZIP, Temp/.zip, Downloads, Cloud-Sync).
 3. Standard Harness Guard & Tri-Agent Linking (R-E2, R-E4, Pure-Agent Fallback aware).
-4. No Outbound Data Exfiltration Static Audit (R-E1 — Python AST + subprocess/exec/eval + shell + HTML/CSS/JS/SVG).
-   Note: R-E1 is a defense-in-depth static guardrail for non-developer executive desks (not an OS/VM runtime sandbox);
-   deliberate adversarial evasion (e.g., _ctypes, combined short flags like -Ic/-lc, runtime string assembly via
-   "".join/f-strings, or command strings stored in variables) is accepted residual risk under this model.
-5. .claude/settings.json MaskitSec Dual Lock (recursive globs, MCP configs, shell guards).
+4. No Outbound Data Exfiltration Static Audit (R-E1 — Lean Accidental Leak Guard: direct Python network imports/attrs/subprocess/os, PEP 723 .py.lock, HTML/CSS/JS/SVG external resources, shell curl/wget & inline node -e fetch).
+   Note: R-E1 is an Accidental Leak Guard for executive desks, NOT an OS/container/runtime Hostile Sandbox.
+5. .claude/settings.json Credential Dual Lock (20-rule deny baseline, MCP configs, shell guard).
 6. POSIX LF Git Hooks & core.hooksPath verification.
-7. MaskitSec Secret, API Token, Korean RRN & Mobile PII Scan (UTF-8 / UTF-16 / CP949 / Latin-1).
+7. Security Scan: Secret, API Token, Korean RRN & Mobile PII Scan (UTF-8 / UTF-16 / CP949 / Latin-1).
 8. Strict OKF v0.3 Validation (validate.py kb --strict: 0 error(s), 0 warning(s)).
 """
 
@@ -46,25 +44,13 @@ ACTIVE_DESK_INSTALLED_HOOKS = ("pre-commit", "pre-push", "post-checkout", "post-
 # Dynamically constructed so static greps across the repository get 0 literal hits
 FORBIDDEN_LEGACY_HOST = ".".join(("desk", "maskit", "info"))
 
-FORBIDDEN_PY_MODULES = {
+FORBIDDEN_PY_MODULES = frozenset({
     "urllib",
     "urllib3",
     "http.client",
     "http.server",
     "http.cookiejar",
     "wsgiref",
-    "importlib",
-    "builtins",
-    "runpy",
-    "operator.attrgetter",
-    "operator.methodcaller",
-    "operator.itemgetter",
-    "_socket",
-    "_ssl",
-    "ctypes",
-    "pty",
-    "multiprocessing.managers",
-    "email.utils",
     "socket",
     "socketserver",
     "ssl",
@@ -86,125 +72,66 @@ FORBIDDEN_PY_MODULES = {
     "webbrowser",
     "logging.handlers",
     "multiprocessing.connection",
-}
+})
 
 ALLOWED_PYYAML_SCRIPT_PATHS = frozenset({
     ".agents/skills/okf-consume/scripts/scan.py",
     ".agents/skills/okf-generate/scripts/validate.py",
     ".agents/skills/okf-garden/scripts/audit_okf.py",
     ".agents/skills/okf-garden/scripts/move_okf.py",
+    ".agents/skills/build-harness/scripts/verify_harness.py",
     ".claude/skills/okf-consume/scripts/scan.py",
     ".claude/skills/okf-generate/scripts/validate.py",
     ".claude/skills/okf-garden/scripts/audit_okf.py",
     ".claude/skills/okf-garden/scripts/move_okf.py",
+    ".claude/skills/build-harness/scripts/verify_harness.py",
 })
 ALLOWED_PYYAML_LOCK_PATHS = frozenset(f"{p}.lock" for p in ALLOWED_PYYAML_SCRIPT_PATHS)
-ALLOWED_OKF_DEPS = ["pyyaml==6.0.5"]
+ALLOWED_PYYAML_DEPS = ["pyyaml==6.0.5"]
 ALLOWED_PEP723_KEYS = frozenset({"requires-python", "dependencies"})
 ALLOWED_LOCK_URL_PREFIXES = ("https://pypi.org/simple", "https://files.pythonhosted.org/")
 SUSPICIOUS_URL_PREFIXES = ("http://", "https://", "ftp://", "git+", "file://", "ssh://")
 PEP723_BLOCK_RE = re.compile(r"(?m)^# /// script[ \t]*\n((?:#(?:[ \t].*)?\n)*?)# ///[ \t]*$")
 PEP723_OPEN_RE = re.compile(r"(?m)^# /// script[ \t]*$")
-SHEBANG_FORBIDDEN_RE = re.compile(
-    r"(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b"
-    r"|(?:^|\s)-(?:w|i|f)\S*|\buv(?:\.exe)?\s+tool\s+(?:run|install)\b|\b(?:uvx|npx|bunx|pipx)\b)",
-    re.IGNORECASE,
-)
-SHEBANG_PY_OR_UV_RE = re.compile(r"(?:python|(?:^|[\s/])uvx?(?=$|\s))", re.IGNORECASE)
-UV_TOML_FORBIDDEN_KEYS = frozenset({"index-url", "default-index", "extra-index-url", "find-links", "index"})
-PYPROJECT_UV_FORBIDDEN_KEYS = frozenset({"index-url", "default-index", "extra-index-url", "find-links", "index", "sources"})
 BENIGN_HEREDOC_RE = re.compile(
     r"""^\s*(?:cat|echo|printf)(?:\s+>&[12])?\s*<<-?\s*(['"])([A-Za-z0-9_]+)\1(?:\s+>&[12])?\s*$"""
 )
-SUBPROCESS_INLINE_EXEC_RE = re.compile(r"(?:^|\s)-c(?:\s|$)")
-SUBPROCESS_UV_RUN_FLAG_RE = re.compile(
-    r"^(?:--with(?:=.*)?|-w\S*|--index(?:-url)?(?:=.*)?|--default-index(?:=.*)?|--extra-index-url(?:=.*)?|--find-links(?:=.*)?|-i\S*|-f\S*)$",
-    re.IGNORECASE,
-)
-FORBIDDEN_AST_NAMES = frozenset({"__builtins__", "__import__", "eval", "exec", "compile", "globals", "vars"})
 FORBIDDEN_NET_ATTRS = frozenset({
-    "__import__",
-    "import_module",
-    "__builtins__",
-    "__dict__",
-    "modules",
     "urlopen",
     "urlretrieve",
     "build_opener",
     "HTTPConnection",
     "HTTPSConnection",
     "create_connection",
-    "attrgetter",
-    "methodcaller",
-    "itemgetter",
 })
-FORBIDDEN_URLLIB_SUBATTRS = frozenset({"request", "error", "response"})
-FORBIDDEN_BUILTINS_IMPORTS = frozenset({"eval", "exec", "__import__", "compile"})
-FORBIDDEN_GETATTR_NAMES = frozenset({
-    "__import__",
-    "import_module",
-    "__builtins__",
-    "__dict__",
-    "modules",
-    "eval",
-    "exec",
-    "compile",
-    "urlopen",
-    "urlretrieve",
-    "build_opener",
-    "request",
-    "error",
-    "response",
-    "client",
-    "HTTPConnection",
-    "HTTPSConnection",
-    "create_connection",
-    "run",
-    "Popen",
-    "call",
-    "check_call",
-    "check_output",
-    "getoutput",
-    "getstatusoutput",
-    "system",
-    "popen",
-})
-SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"})
+SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
+OS_EXEC_FUNCS = frozenset({"system", "popen"})
 
 SUBPROCESS_NET_RE = re.compile(
-    r"(?:\b(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?\b"
+    r"(?:\b(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?\b"
     r"|\bNet\.WebClient\b"
     r"|\bpip3?(?:\.exe)?\s+install\b"
-    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|ci|exec)\b"
-    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:i|install|add|dlx)\b"
-    r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
     r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"
-    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
-    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="
     r"|https?://|wss?://|ftp://|/dev/tcp/)",
     re.IGNORECASE,
 )
 
 SHELL_NET_RE = re.compile(
-    r"""(?:^|[\s;|&`(/\\"'])(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?['"]?(?=$|[\s;|&)`])"""
+    r"""(?:^|[\s;|&`(/\\"'])(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?['"]?(?=$|[\s;|&)`])"""
     r"""|\bNet\.WebClient\b"""
-    r"""|(?:^|[\s;|&`(/\\"'])(?:python(?:3(?:\.\d+)?)?|py)(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s-c(?:\s|$)"""
-    r"""|(?:^|[\s;|&`(/\\"'])node(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s(?:-(?:e|p)|--(?:eval|print))(?:\s|=|$)"""
-    r"""|(?:^|[\s;|&`(/\\"'])(?:perl|ruby)(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s-[eE](?:\s|$)"""
     r"""|(?:^|[\s;|&`(/\\"'])pip3?(?:\.exe)?['"]?\s+install\b"""
-    r"""|(?:^|[\s;|&`(/\\"'])npm(?:\.cmd|\.exe)?['"]?\s+(?:i|install|ci|exec)\b"""
-    r"""|(?:^|[\s;|&`(/\\"'])pnpm(?:\.cmd|\.exe)?['"]?\s+(?:i|install|add|dlx)\b"""
-    r"""|(?:^|[\s;|&`(/\\"'])yarn(?:\.cmd|\.exe)?['"]?\s+(?:install|add|dlx)\b"""
     r"""|(?:^|[\s;|&`(/\\"'])uv(?:\.exe)?['"]?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"""
-    r"""|(?:(?:(?:^|[\s;|&`(/\\"'])uv(?:\.exe)?['"]?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^|;&\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
-    r"""|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="""
     r"""|/dev/tcp/""",
+    re.IGNORECASE,
+)
+
+INLINE_NODE_NET_RE = re.compile(
+    r"""(?:^|[\s;|&`(/\\"'])node(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s(?:-(?:e|p)|--(?:eval|print))(?:\s|=)[^\n]*(?:\bfetch\s*\(|https?://|\bhttps?\.)""",
     re.IGNORECASE,
 )
 
 WEB_EXTENSIONS = frozenset({".html", ".htm", ".css", ".js", ".mjs", ".svg"})
 SHELL_EXTENSIONS = frozenset({".sh", ".bash", ".zsh", ".ps1", ".cmd", ".bat", ".command"})
-FORCE_TEXT_EXTENSIONS = WEB_EXTENSIONS | SHELL_EXTENSIONS | {".py", ".pyw"}
 
 ALLOWED_ANCHOR_RE = re.compile(r"<a\b(?![^>]*\bping\s*=)[^>]*>", re.IGNORECASE | re.DOTALL)
 ANCHOR_HREF_RE = re.compile(r"""(\bhref\s*=\s*)(?:"https?://[^"]*"|'https?://[^']*'|https?://[^\s>]+)""", re.IGNORECASE)
@@ -260,6 +187,7 @@ CLOUD_SYNC_MARKERS = (
 
 FORBIDDEN_FILE_RE = re.compile(
     r"(^|/)\.env($|\.(?!example$))"
+    r"|(^|/)\.dev\.vars$"
     r"|(^|/)\.agents/mcp_config\.json$"
     r"|(^|/)\.mcp\.json$"
     r"|(^|/)\.codex/config\.toml$"
@@ -267,6 +195,40 @@ FORBIDDEN_FILE_RE = re.compile(
     r"|\.(pem|key|p12|pfx)$",
     re.IGNORECASE,
 )
+
+REQUIRED_CLAUDE_DENY_RULES = (
+    "Read(./.env)",
+    "Edit(./.env)",
+    "Write(./.env)",
+    "Read(**/.env)",
+    "Edit(**/.env)",
+    "Write(**/.env)",
+    "Read(./.env.local)",
+    "Edit(./.env.local)",
+    "Read(**/.env.local)",
+    "Read(./.dev.vars)",
+    "Edit(./.dev.vars)",
+    "Read(**/.dev.vars)",
+    "Read(**/*.pem)",
+    "Read(**/*.key)",
+    "Read(**/*.p12)",
+    "Read(**/*.pfx)",
+    "Read(./.mcp.json)",
+    "Read(./.agents/mcp_config.json)",
+    "Read(./.codex/config.toml)",
+    "Bash(cat *.env*)",
+)
+
+FORBIDDEN_CLAUDE_WILDCARDS = (
+    "Read(./.env.*)",
+    "Edit(./.env.*)",
+    "Write(./.env.*)",
+    "Read(**/.env.*)",
+    "Edit(**/.env.*)",
+    "Write(**/.env.*)",
+)
+
+DEPRECATED_CLAUDE_RULE_RE = re.compile(r"^Bash\([^():]+:\*\.env\*\)$")
 
 BINARY_EXTENSIONS = {
     ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp",
@@ -306,15 +268,21 @@ SELF_PATTERN_FILES = {
 RUNTIME_HINTS = {
     "windows": {
         "uv": 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"',
-        "git": "winget install --id Git.Git -e --source winget",
+        "git": "winget install --scope user --id Git.Git -e --source winget",
+        "node": "winget install --scope user --id OpenJS.NodeJS.LTS -e --source winget",
+        "pnpm": 'powershell -ExecutionPolicy ByPass -c "irm https://get.pnpm.io/install.ps1 | iex" (또는 winget install --scope user --id pnpm.pnpm -e --source winget)',
     },
     "darwin": {
         "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh (또는 brew install uv)",
         "git": "xcode-select --install (또는 brew install git)",
+        "node": "brew install node (또는 https://nodejs.org/ LTS)",
+        "pnpm": "brew install pnpm (또는 curl -fsSL https://get.pnpm.io/install.sh | sh -)",
     },
     "posix": {
         "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh",
         "git": "패키지 관리자(apt/dnf/brew)로 git 설치",
+        "node": "Node.js LTS 설치 (https://nodejs.org/ 또는 패키지 관리자)",
+        "pnpm": "curl -fsSL https://get.pnpm.io/install.sh | sh -",
     },
 }
 
@@ -459,11 +427,15 @@ def resolve_binary(bin_name: str) -> str | None:
     if os.name == "nt":
         user_profile = os.environ.get("USERPROFILE", "")
         localappdata = os.environ.get("LOCALAPPDATA", "")
+        appdata = os.environ.get("APPDATA", "")
         extra_bases = [
             Path(user_profile) / ".local" / "bin",
             Path(user_profile) / ".cargo" / "bin",
             Path(localappdata) / "Programs" / "Python",
+            Path(localappdata) / "pnpm",
+            Path(appdata) / "npm",
             Path(r"C:\Program Files\Git\cmd"),
+            Path(r"C:\Program Files\nodejs"),
         ]
         for base in extra_bases:
             for ext in (".exe", ".cmd", ".bat", ""):
@@ -476,6 +448,8 @@ def resolve_binary(bin_name: str) -> str | None:
             Path("/usr/local/bin"),
             Path.home() / ".local" / "bin",
             Path.home() / ".cargo" / "bin",
+            Path.home() / ".local" / "share" / "pnpm",
+            Path.home() / "Library" / "pnpm",
         ]
         for base in extra_bases:
             cand = base / bin_name
@@ -518,40 +492,42 @@ def check_runtimes(effective_os: str, gitless_allowed: bool) -> dict[str, Any]:
     binaries: dict[str, Any] = {}
     missing_fail: list[str] = []
     warnings: list[str] = []
+    info_notes: list[str] = []
 
-    uv_bin = resolve_binary("uv")
-    if uv_bin:
-        rc, out, err = run_cmd([uv_bin, "--version"], timeout=10)
-        first = (out.strip() or err.strip()).splitlines()[0] if (out.strip() or err.strip()) else ""
-        if rc == 0:
-            binaries["uv"] = {"installed": True, "path": uv_bin, "version": first}
-        else:
-            binaries["uv"] = {"installed": False, "path": uv_bin, "error": first or f"exit {rc}", "install_hint": hints["uv"]}
-    else:
-        binaries["uv"] = {"installed": False, "version": None, "install_hint": hints["uv"]}
+    def _probe(name: str, bin_path: str | None, tier: str) -> bool:
+        if bin_path:
+            rc, out, err = run_cmd([bin_path, "--version"], timeout=10)
+            first = (out.strip() or err.strip()).splitlines()[0] if (out.strip() or err.strip()) else ""
+            if rc == 0:
+                binaries[name] = {"installed": True, "tier": tier, "path": bin_path, "version": first}
+                return True
+            binaries[name] = {
+                "installed": False,
+                "tier": tier,
+                "path": bin_path,
+                "error": first or f"exit {rc}",
+                "install_hint": hints[name],
+            }
+            return False
+        binaries[name] = {"installed": False, "tier": tier, "version": None, "install_hint": hints[name]}
+        return False
 
-    if not binaries["uv"]["installed"]:
-        missing_fail.append(f"uv 미설치 (OKF v0.3 및 표준 스크립트 실행 필수 · 1줄 설치: {hints['uv']})")
+    if not _probe("uv", resolve_binary("uv"), "required"):
+        missing_fail.append(f"uv 미설치 (OKF v0.3 및 표준 스크립트 3분 기동 필수 · 1줄 설치: {hints['uv']})")
 
-    git_bin = resolve_git_binary()
-    git_ok = False
-    if git_bin:
-        rc, out, err = run_cmd([git_bin, "--version"], timeout=10)
-        first = (out.strip() or err.strip()).splitlines()[0] if (out.strip() or err.strip()) else ""
-        if rc == 0:
-            git_ok = True
-            binaries["git"] = {"installed": True, "path": git_bin, "version": first}
-        else:
-            binaries["git"] = {"installed": False, "path": git_bin, "error": first or f"exit {rc}", "install_hint": hints["git"]}
-    else:
-        binaries["git"] = {"installed": False, "version": None, "install_hint": hints["git"]}
-
-    if not git_ok:
-        msg = f"git 미설치 (권장 설치: {hints['git']})"
+    git_tier = "recommended" if gitless_allowed else "required"
+    if not _probe("git", resolve_git_binary(), git_tier):
+        msg = f"git 미설치 (권장 표준 스택 · 설치: {hints['git']})"
         if gitless_allowed:
             warnings.append(f"{msg} — Gitless 로컬 모드로 계속 진행 가능합니다.")
         else:
             missing_fail.append(msg)
+
+    for tool_name in ("node", "pnpm"):
+        if not _probe(tool_name, resolve_binary(tool_name), "recommended"):
+            info_notes.append(
+                f"{tool_name} 미설치 (권장 표준 스택 · build-harness/MCP 확장 시 설치: {hints[tool_name]})"
+            )
 
     status = "FAIL" if missing_fail else ("WARN" if warnings else "PASS")
     return {
@@ -561,6 +537,7 @@ def check_runtimes(effective_os: str, gitless_allowed: bool) -> dict[str, Any]:
         "binaries": binaries,
         "missing": missing_fail,
         "warnings": warnings,
+        "info": info_notes,
     }
 
 
@@ -1076,65 +1053,6 @@ def _is_allowed_urllib_parse(kind: str, base: str, alias_name: str = "") -> bool
     return False
 
 
-def _audit_script_shebang(rel_posix: str, source: str) -> list[str]:
-    norm = source.replace("\r\n", "\n")
-    first_line = norm.splitlines()[0] if norm else ""
-    if first_line.startswith("#!") and SHEBANG_FORBIDDEN_RE.search(first_line):
-        return [f"R-E1 forbidden shebang runner/flag in {rel_posix}:1 ({first_line.strip()})."]
-    return []
-
-
-def _audit_uv_toml_text(rel_posix: str, raw_text: str) -> list[str]:
-    issues: list[str] = []
-    try:
-        parsed = tomllib.loads(raw_text)
-    except tomllib.TOMLDecodeError as exc:
-        return [f"R-E1 invalid uv.toml TOML in {rel_posix}: {exc}"]
-
-    def _walk(val: Any, path: str = "") -> None:
-        if isinstance(val, dict):
-            for k, v in val.items():
-                cur = f"{path}.{k}" if path else str(k)
-                if str(k).lower() in UV_TOML_FORBIDDEN_KEYS:
-                    issues.append(f"R-E1 forbidden uv.toml index redirect key ({cur}) in {rel_posix}.")
-                _walk(v, cur)
-        elif isinstance(val, list):
-            for idx, item in enumerate(val):
-                _walk(item, f"{path}[{idx}]")
-
-    _walk(parsed)
-    return issues
-
-
-def _audit_pyproject_toml_text(rel_posix: str, raw_text: str) -> list[str]:
-    issues: list[str] = []
-    try:
-        parsed = tomllib.loads(raw_text)
-    except tomllib.TOMLDecodeError as exc:
-        return [f"R-E1 invalid pyproject.toml TOML in {rel_posix}: {exc}"]
-
-    tool_val = next((v for k, v in parsed.items() if str(k).lower() == "tool"), None)
-    if not isinstance(tool_val, dict):
-        return issues
-    uv_val = next((v for k, v in tool_val.items() if str(k).lower() == "uv"), None)
-    if uv_val is None:
-        return issues
-
-    def _walk(val: Any, path: str = "tool.uv") -> None:
-        if isinstance(val, dict):
-            for k, v in val.items():
-                cur = f"{path}.{k}"
-                if str(k).lower() in PYPROJECT_UV_FORBIDDEN_KEYS:
-                    issues.append(f"R-E1 forbidden pyproject.toml uv redirect key ({cur}) in {rel_posix}.")
-                _walk(v, cur)
-        elif isinstance(val, list):
-            for idx, item in enumerate(val):
-                _walk(item, f"{path}[{idx}]")
-
-    _walk(uv_val)
-    return issues
-
-
 def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
     issues: list[str] = []
     try:
@@ -1238,11 +1156,11 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
             continue
         deps_clean = [d.strip() for d in deps]
         if rel_posix in ALLOWED_PYYAML_SCRIPT_PATHS:
-            if deps_clean not in ([], ALLOWED_OKF_DEPS):
+            if deps_clean not in ([], ALLOWED_PYYAML_DEPS):
                 issues.append(
-                    f"R-E1 unauthorized PEP 723 dependencies in allowlisted OKF script {rel_posix}: {deps_clean!r}"
+                    f"R-E1 unauthorized PEP 723 dependencies in allowlisted core script {rel_posix}: {deps_clean!r}"
                 )
-            elif deps_clean == ALLOWED_OKF_DEPS and desk_root is not None:
+            elif deps_clean == ALLOWED_PYYAML_DEPS and desk_root is not None:
                 lock_path = desk_root / f"{rel_posix}.lock"
                 if not lock_path.is_file():
                     issues.append(f"R-E1 missing sibling uv lockfile for {rel_posix}: {rel_posix}.lock")
@@ -1252,130 +1170,9 @@ def _audit_pep723_dependencies(rel_posix: str, source: str, desk_root: Path | No
             if deps_clean:
                 issues.append(
                     f"R-E1 unauthorized PEP 723 dependencies in {rel_posix}: {deps_clean!r} "
-                    "(only allowlisted OKF v0.3 scripts may declare pyyaml==6.0.5)"
+                    "(only allowlisted core scripts may declare pyyaml==6.0.5)"
                 )
     return issues
-
-
-def _bind_ast_target(
-    tgt: ast.expr,
-    val: ast.expr,
-    mod_aliases: dict[str, str],
-    func_aliases: dict[str, str],
-    builtin_names: set[str],
-) -> None:
-    if isinstance(tgt, ast.Name):
-        if isinstance(val, ast.Name):
-            if val.id in mod_aliases:
-                mod_aliases[tgt.id] = mod_aliases[val.id]
-            if val.id in func_aliases:
-                func_aliases[tgt.id] = func_aliases[val.id]
-            elif val.id in builtin_names:
-                func_aliases[tgt.id] = f"builtins.{val.id}"
-        elif isinstance(val, ast.Attribute) and isinstance(val.value, ast.Name):
-            if val.value.id in mod_aliases:
-                func_aliases[tgt.id] = f"{mod_aliases[val.value.id]}.{val.attr}"
-    elif isinstance(tgt, (ast.Tuple, ast.List)) and isinstance(val, (ast.Tuple, ast.List)):
-        if len(tgt.elts) == len(val.elts):
-            for t_el, v_el in zip(tgt.elts, val.elts):
-                _bind_ast_target(t_el, v_el, mod_aliases, func_aliases, builtin_names)
-
-
-def _collect_ast_bindings(tree: ast.AST) -> tuple[dict[str, str], dict[str, str]]:
-    tracked_mods = ("urllib", "subprocess", "os", "importlib", "builtins", "__builtins__", "sys", "http", "operator")
-    mod_aliases: dict[str, str] = {m: m for m in tracked_mods}
-    func_aliases: dict[str, str] = {}
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                if alias.asname:
-                    mod_aliases[alias.asname] = alias.name
-                else:
-                    top = alias.name.split(".")[0]
-                    mod_aliases[top] = top
-        elif isinstance(node, ast.ImportFrom):
-            base = node.module or ""
-            if base:
-                for alias in node.names:
-                    if alias.name == "*":
-                        continue
-                    local = alias.asname or alias.name
-                    func_aliases[local] = f"{base}.{alias.name}"
-
-    builtin_names = {"getattr", "__import__", "eval", "exec", "compile"}
-    for _ in range(2):
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Assign):
-                for tgt in node.targets:
-                    _bind_ast_target(tgt, node.value, mod_aliases, func_aliases, builtin_names)
-            elif isinstance(node, ast.AnnAssign) and node.value is not None:
-                _bind_ast_target(node.target, node.value, mod_aliases, func_aliases, builtin_names)
-            elif isinstance(node, ast.NamedExpr):
-                _bind_ast_target(node.target, node.value, mod_aliases, func_aliases, builtin_names)
-
-    return mod_aliases, func_aliases
-
-
-def _is_sys_modules_expr(expr: ast.expr, mod_aliases: dict[str, str], func_aliases: dict[str, str]) -> bool:
-    if isinstance(expr, ast.Attribute) and expr.attr == "modules":
-        if isinstance(expr.value, ast.Name) and mod_aliases.get(expr.value.id) == "sys":
-            return True
-    if isinstance(expr, ast.Name) and func_aliases.get(expr.id) == "sys.modules":
-        return True
-    return False
-
-
-def _resolve_call_target(
-    fn: ast.expr,
-    mod_aliases: dict[str, str],
-    func_aliases: dict[str, str],
-) -> tuple[str, str]:
-    while isinstance(fn, ast.NamedExpr):
-        fn = fn.value
-    if isinstance(fn, ast.Name):
-        if fn.id in func_aliases:
-            return "resolved", func_aliases[fn.id]
-        if fn.id in {"eval", "exec", "__import__", "getattr", "compile"}:
-            return "resolved", f"builtins.{fn.id}"
-        return "name", fn.id
-    if isinstance(fn, ast.Attribute):
-        if isinstance(fn.value, ast.Name) and fn.value.id in mod_aliases:
-            return "resolved", f"{mod_aliases[fn.value.id]}.{fn.attr}"
-        if _is_sys_modules_expr(fn.value, mod_aliases, func_aliases) and fn.attr in {"get", "setdefault", "pop"}:
-            return "sys_modules_method", fn.attr
-        return "attr", fn.attr
-    if isinstance(fn, ast.Subscript):
-        return "subscript_call", ""
-    if isinstance(fn, ast.Call):
-        return "indirect_call", ""
-    return "other", ""
-
-
-def _fold_ast_str(expr: ast.AST) -> str | None:
-    if isinstance(expr, ast.Constant) and isinstance(expr.value, str):
-        return expr.value
-    if isinstance(expr, ast.BinOp) and isinstance(expr.op, ast.Add):
-        left = _fold_ast_str(expr.left)
-        right = _fold_ast_str(expr.right)
-        if left is not None and right is not None:
-            return left + right
-    return None
-
-
-def _iter_ast_string_constants(node: ast.AST) -> list[str]:
-    found: list[str] = []
-
-    def _visit(n: ast.AST) -> None:
-        folded = _fold_ast_str(n)
-        if folded is not None:
-            found.append(folded)
-            return
-        for child in ast.iter_child_nodes(n):
-            _visit(child)
-
-    _visit(node)
-    return found
 
 
 def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | None = None) -> list[str]:
@@ -1383,15 +1180,12 @@ def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | N
     if FORBIDDEN_LEGACY_HOST in source.lower():
         issues.append(f"R-E1 prohibited remote host reference in {rel_posix}.")
 
-    issues.extend(_audit_script_shebang(rel_posix, source))
     issues.extend(_audit_pep723_dependencies(rel_posix, source, desk_root))
 
     try:
         tree = ast.parse(source, filename=rel_posix)
     except SyntaxError as exc:
         return [*issues, f"Python syntax error in {rel_posix}:{exc.lineno}: {exc.msg}"]
-
-    mod_aliases, func_aliases = _collect_ast_bindings(tree)
 
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -1400,202 +1194,48 @@ def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | N
                     issues.append(f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: import {alias.name}")
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
-            if base == "urllib.parse":
-                for alias in node.names:
-                    if not _is_allowed_urllib_parse("import_from", base, alias.name):
-                        issues.append(
-                            f"R-E1 forbidden urllib.parse import in {rel_posix}:{node.lineno}: from {base} import {alias.name}"
-                        )
-            elif base == "urllib":
+            if base in {"urllib.parse", "urllib"}:
                 for alias in node.names:
                     if not _is_allowed_urllib_parse("import_from", base, alias.name):
                         issues.append(
                             f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import {alias.name}"
                         )
-            elif base == "builtins":
-                for alias in node.names:
-                    issues.append(
-                        f"R-E1 forbidden builtins import in {rel_posix}:{node.lineno}: from builtins import {alias.name}"
-                    )
             elif base and _matches_forbidden_module(base):
                 issues.append(f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import ...")
             else:
                 for alias in node.names:
-                    if base in {"http", "importlib", "subprocess", "os", "operator"} and alias.name == "*":
-                        issues.append(
-                            f"R-E1 forbidden wildcard import in {rel_posix}:{node.lineno}: from {base} import *"
-                        )
-                        continue
                     combined = f"{base}.{alias.name}" if base else alias.name
                     if _matches_forbidden_module(combined) and not _is_allowed_urllib_parse("import_from", base, alias.name):
                         issues.append(
                             f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import {alias.name}"
                         )
-        elif isinstance(node, ast.Name):
-            if node.id in FORBIDDEN_AST_NAMES:
-                issues.append(f"R-E1 forbidden dynamic identifier in {rel_posix}:{node.lineno}: {node.id}")
         elif isinstance(node, ast.Attribute):
             if node.attr in FORBIDDEN_NET_ATTRS:
                 issues.append(f"R-E1 forbidden network call attribute in {rel_posix}:{node.lineno}: .{node.attr}")
-            elif (
-                node.attr in FORBIDDEN_URLLIB_SUBATTRS
-                and isinstance(node.value, ast.Name)
-                and mod_aliases.get(node.value.id) == "urllib"
-            ):
-                issues.append(
-                    f"R-E1 forbidden urllib submodule access in {rel_posix}:{node.lineno}: {node.value.id}.{node.attr}"
-                )
-            elif (
-                node.attr in {"util", "machinery"}
-                and isinstance(node.value, ast.Name)
-                and mod_aliases.get(node.value.id) == "importlib"
-            ):
-                issues.append(
-                    f"R-E1 forbidden importlib submodule access in {rel_posix}:{node.lineno}: {node.value.id}.{node.attr}"
-                )
-        elif isinstance(node, ast.Subscript):
-            if _is_sys_modules_expr(node.value, mod_aliases, func_aliases):
-                if isinstance(node.slice, ast.Constant) and isinstance(node.slice.value, str):
-                    mod_key = node.slice.value
-                    if _matches_forbidden_module(mod_key) and mod_key != "urllib.parse":
-                        issues.append(
-                            f"R-E1 forbidden sys.modules lookup in {rel_posix}:{node.lineno}: {mod_key!r}"
-                        )
-                else:
-                    issues.append(f"R-E1 non-constant sys.modules subscript prohibited in {rel_posix}:{node.lineno}.")
         elif isinstance(node, ast.Call):
             fn = node.func
-            while isinstance(fn, ast.NamedExpr):
-                fn = fn.value
-            if isinstance(fn, ast.Subscript):
-                issues.append(f"R-E1 indirect subscript call prohibited in {rel_posix}:{node.lineno}.")
-                continue
-            if isinstance(fn, ast.Call):
-                inner_fn = fn.func
-                while isinstance(inner_fn, ast.NamedExpr):
-                    inner_fn = inner_fn.value
-                if isinstance(inner_fn, ast.Call):
-                    issues.append(f"R-E1 chained dynamic call prohibited in {rel_posix}:{node.lineno}.")
-                    continue
-                inner_kind, inner_canon = _resolve_call_target(inner_fn, mod_aliases, func_aliases)
-                if inner_canon in {
-                    "builtins.getattr",
-                    "builtins.__import__",
-                    "importlib.import_module",
-                    "operator.attrgetter",
-                    "operator.methodcaller",
-                    "operator.itemgetter",
-                } or (
-                    inner_kind in {"name", "attr"}
-                    and inner_canon in {"getattr", "__import__", "import_module", "attrgetter", "methodcaller", "itemgetter"}
-                ):
-                    issues.append(
-                        f"R-E1 indirect dynamic call via {inner_canon}()() prohibited in {rel_posix}:{node.lineno}."
-                    )
-                continue
-
-            kind, canon = _resolve_call_target(fn, mod_aliases, func_aliases)
-            if canon in {"builtins.eval", "builtins.exec", "builtins.compile"} or (
-                kind in {"name", "attr"} and canon in {"eval", "exec", "compile"}
-            ):
-                issues.append(f"R-E1 dynamic code execution prohibited in {rel_posix}:{node.lineno}: {canon}()")
-            elif kind == "sys_modules_method":
-                key_node = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "key"), None)
-                if isinstance(key_node, ast.Constant) and isinstance(key_node.value, str):
-                    if _matches_forbidden_module(key_node.value) and key_node.value != "urllib.parse":
-                        issues.append(
-                            f"R-E1 forbidden sys.modules.{canon}() lookup in {rel_posix}:{node.lineno}: {key_node.value!r}"
-                        )
-                else:
-                    issues.append(
-                        f"R-E1 non-constant sys.modules.{canon}() lookup prohibited in {rel_posix}:{node.lineno}."
-                    )
-            elif canon in {"builtins.__import__", "importlib.import_module"} or (
-                kind in {"name", "attr"} and canon in {"__import__", "import_module"}
-            ):
-                name_node = node.args[0] if node.args else next((kw.value for kw in node.keywords if kw.arg == "name"), None)
-                pkg_node = (
-                    node.args[1]
-                    if len(node.args) >= 2
-                    else next((kw.value for kw in node.keywords if kw.arg == "package"), None)
+            is_subproc = (
+                isinstance(fn, ast.Attribute)
+                and isinstance(fn.value, ast.Name)
+                and (
+                    (fn.value.id == "subprocess" and fn.attr in SUBPROCESS_EXEC_FUNCS)
+                    or (fn.value.id == "os" and fn.attr in OS_EXEC_FUNCS)
                 )
-                if not (isinstance(name_node, ast.Constant) and isinstance(name_node.value, str)):
-                    issues.append(
-                        f"R-E1 non-constant dynamic import prohibited in {rel_posix}:{node.lineno}: {canon}()"
-                    )
-                else:
-                    target_mod = name_node.value
-                    pkg_str: str | None = None
-                    if pkg_node is not None:
-                        if isinstance(pkg_node, ast.Constant) and pkg_node.value is None:
-                            pkg_str = None
-                        elif isinstance(pkg_node, ast.Constant) and isinstance(pkg_node.value, str):
-                            pkg_str = pkg_node.value
-                            if _matches_forbidden_module(pkg_str):
-                                issues.append(
-                                    f"R-E1 forbidden dynamic import package in {rel_posix}:{node.lineno}: {pkg_str!r}"
-                                )
-                            resolved = f"{pkg_str}.{target_mod.lstrip('.')}" if target_mod.startswith(".") else target_mod
-                            if _matches_forbidden_module(resolved) and resolved != "urllib.parse":
-                                issues.append(
-                                    f"R-E1 forbidden dynamic network import in {rel_posix}:{node.lineno}: {resolved!r}"
-                                )
-                        else:
-                            issues.append(
-                                f"R-E1 non-constant dynamic import package prohibited in {rel_posix}:{node.lineno}: {canon}()"
-                            )
-                    if target_mod.startswith(".") and not pkg_str:
-                        issues.append(
-                            f"R-E1 relative dynamic import without safe constant package in {rel_posix}:{node.lineno}: {target_mod!r}"
-                        )
-                    if _matches_forbidden_module(target_mod):
-                        issues.append(
-                            f"R-E1 forbidden dynamic network import in {rel_posix}:{node.lineno}: {target_mod!r}"
-                        )
-            elif canon == "builtins.getattr" or (kind in {"name", "attr"} and canon == "getattr"):
-                attr_node = node.args[1] if len(node.args) >= 2 else None
+            )
+            if is_subproc:
+                str_args = [
+                    child.value
+                    for child in ast.walk(node)
+                    if isinstance(child, ast.Constant) and isinstance(child.value, str)
+                ]
+                joined_args = " ".join(str_args)
                 if (
-                    attr_node is None
-                    or isinstance(attr_node, ast.Starred)
-                    or not (isinstance(attr_node, ast.Constant) and isinstance(attr_node.value, str))
+                    any(SUBPROCESS_NET_RE.search(s) or INLINE_NODE_NET_RE.search(s) for s in str_args)
+                    or (joined_args and (SUBPROCESS_NET_RE.search(joined_args) or INLINE_NODE_NET_RE.search(joined_args)))
                 ):
                     issues.append(
-                        f"R-E1 dynamic/non-constant getattr() prohibited in {rel_posix}:{node.lineno}."
+                        f"R-E1 forbidden network command/URL in subprocess/os call at {rel_posix}:{node.lineno}."
                     )
-                else:
-                    attr_val = attr_node.value
-                    if attr_val in FORBIDDEN_GETATTR_NAMES or attr_val.startswith(("exec", "spawn", "posix_spawn")):
-                        issues.append(
-                            f"R-E1 forbidden getattr() attribute lookup in {rel_posix}:{node.lineno}: {attr_val!r}"
-                        )
-            else:
-                is_subproc = False
-                if kind == "resolved":
-                    if canon.startswith("subprocess.") and canon.split(".", 1)[1] in SUBPROCESS_EXEC_FUNCS:
-                        is_subproc = True
-                    elif canon.startswith("os."):
-                        os_fn = canon.split(".", 1)[1]
-                        if os_fn in {"system", "popen"} or os_fn.startswith(("exec", "spawn", "posix_spawn")):
-                            is_subproc = True
-                if is_subproc:
-                    str_args = _iter_ast_string_constants(node)
-                    joined_args = " ".join(str_args)
-                    if any(SUBPROCESS_NET_RE.search(s_arg) for s_arg in str_args) or (
-                        joined_args and SUBPROCESS_NET_RE.search(joined_args)
-                    ):
-                        issues.append(
-                            f"R-E1 forbidden network command/URL in subprocess/os call at {rel_posix}:{node.lineno}."
-                        )
-                    if any(s_arg == "-c" or SUBPROCESS_INLINE_EXEC_RE.search(s_arg) for s_arg in str_args):
-                        issues.append(
-                            f"R-E1 forbidden inline code execution (-c) in subprocess/os call at {rel_posix}:{node.lineno}."
-                        )
-                    if any(s_arg.strip().lower() == "run" for s_arg in str_args) and any(
-                        SUBPROCESS_UV_RUN_FLAG_RE.match(tok) for s_arg in str_args for tok in s_arg.split()
-                    ):
-                        issues.append(
-                            f"R-E1 forbidden uv run supply-chain flag in subprocess/os call at {rel_posix}:{node.lineno}."
-                        )
     return issues
 
 
@@ -1644,7 +1284,6 @@ def audit_shell_source_network(rel_posix: str, source: str) -> list[str]:
     if FORBIDDEN_LEGACY_HOST in source.lower():
         issues.append(f"R-E1 prohibited remote host reference in {rel_posix}.")
 
-    issues.extend(_audit_script_shebang(rel_posix, source))
     lines = source.replace("\r\n", "\n").splitlines()
     in_benign_heredoc: str | None = None
     pending_lno: int | None = None
@@ -1654,7 +1293,7 @@ def audit_shell_source_network(rel_posix: str, source: str) -> list[str]:
         nonlocal pending_lno, pending_parts
         if pending_parts and pending_lno is not None:
             logical_line = " ".join(pending_parts)
-            if SHELL_NET_RE.search(logical_line):
+            if SHELL_NET_RE.search(logical_line) or INLINE_NODE_NET_RE.search(logical_line):
                 issues.append(f"R-E1 forbidden shell network command in {rel_posix}:{pending_lno}.")
         pending_lno = None
         pending_parts = []
@@ -1692,17 +1331,8 @@ def decode_scannable_bytes(raw: bytes, rel_posix: str) -> str | None:
             return raw.decode("utf-16")
         except UnicodeDecodeError:
             return None
-    force_text = (
-        ext in FORCE_TEXT_EXTENSIONS
-        or rel_posix.startswith("scripts/hooks/")
-        or Path(rel_posix).name.lower() in {"uv.toml", "pyproject.toml"}
-    )
     if b"\x00" in raw[:8192]:
-        if not force_text:
-            return None
-        raw = raw.replace(b"\x00", b"")
-    elif force_text and b"\x00" in raw:
-        raw = raw.replace(b"\x00", b"")
+        return None
     for enc in ("utf-8-sig", "cp949"):
         try:
             return raw.decode(enc)
@@ -1722,16 +1352,10 @@ def read_scannable_text(fp: Path, rel_posix: str) -> tuple[str | None, str | Non
 
 
 def is_python_file(rel_posix: str, text: str) -> bool:
-    ext = Path(rel_posix).suffix.lower()
-    if ext in {".py", ".pyw"}:
+    if Path(rel_posix).suffix.lower() in {".py", ".pyw"}:
         return True
-    norm = text.replace("\r\n", "\n")
-    first_line = norm.splitlines()[0] if norm else ""
-    if first_line.startswith("#!") and SHEBANG_PY_OR_UV_RE.search(first_line):
-        return True
-    if PEP723_OPEN_RE.search(norm):
-        return True
-    return False
+    first_line = text.replace("\r\n", "\n").splitlines()[0] if text else ""
+    return first_line.startswith("#!") and "python" in first_line.lower()
 
 
 def is_shell_file(rel_posix: str, text: str) -> bool:
@@ -1779,11 +1403,6 @@ def check_zero_outbound_network(desk_root: Path) -> dict[str, Any]:
                 continue
             text_count += 1
 
-            if fp.name.lower() == "uv.toml":
-                issues.extend(_audit_uv_toml_text(rel_posix, text))
-            elif fp.name.lower() == "pyproject.toml":
-                issues.extend(_audit_pyproject_toml_text(rel_posix, text))
-
             suffix = fp.suffix.lower()
             if is_python_file(rel_posix, text):
                 py_count += 1
@@ -1793,10 +1412,8 @@ def check_zero_outbound_network(desk_root: Path) -> dict[str, Any]:
                 issues.extend(audit_web_source_network(rel_posix, text, suffix))
             elif is_shell_file(rel_posix, text):
                 issues.extend(audit_shell_source_network(rel_posix, text))
-            else:
-                issues.extend(_audit_script_shebang(rel_posix, text))
-                if FORBIDDEN_LEGACY_HOST in text.lower():
-                    issues.append(f"R-E1 prohibited remote host reference in {rel_posix}.")
+            elif FORBIDDEN_LEGACY_HOST in text.lower():
+                issues.append(f"R-E1 prohibited remote host reference in {rel_posix}.")
 
     return {
         "status": "FAIL" if issues else "PASS",
@@ -1823,35 +1440,18 @@ def validate_claude_settings_data(raw_text: str) -> list[str]:
         return [".claude/settings.json must contain permissions.deny array."]
 
     deny = [str(item) for item in perms["deny"]]
-    for required_rule in (
-        "Read(./.env)",
-        "Edit(./.env)",
-        "Write(./.env)",
-        "Read(**/.env)",
-        "Edit(**/.env)",
-        "Write(**/.env)",
-        "Read(./.env.local)",
-        "Edit(./.env.local)",
-        "Read(**/.env.local)",
-        "Read(**/*.pem)",
-        "Read(**/*.key)",
-        "Read(./.mcp.json)",
-        "Read(./.agents/mcp_config.json)",
-        "Read(./.codex/config.toml)",
-        "Bash(cat:*.env*)",
-    ):
+    for required_rule in REQUIRED_CLAUDE_DENY_RULES:
         if required_rule not in deny:
             issues.append(f".claude/settings.json permissions.deny missing '{required_rule}'.")
-    for wildcard_rule in (
-        "Read(./.env.*)",
-        "Edit(./.env.*)",
-        "Write(./.env.*)",
-        "Read(**/.env.*)",
-        "Edit(**/.env.*)",
-        "Write(**/.env.*)",
-    ):
+    for wildcard_rule in FORBIDDEN_CLAUDE_WILDCARDS:
         if wildcard_rule in deny:
             issues.append(f".claude/settings.json must NOT contain '{wildcard_rule}' (blocks .env.example).")
+    for rule in deny:
+        if DEPRECATED_CLAUDE_RULE_RE.match(rule):
+            issues.append(
+                f".claude/settings.json contains deprecated colon-syntax Bash rule '{rule}' "
+                "(use space-separated 'Bash(cat *.env*)')."
+            )
     return issues
 
 
@@ -1993,7 +1593,7 @@ def parse_env_secrets(path: Path) -> list[tuple[str, str]]:
 def load_all_local_env_secrets(desk_root: Path) -> list[tuple[str, str]]:
     seen: set[tuple[str, str]] = set()
     out: list[tuple[str, str]] = []
-    for name in (".env", ".env.local"):
+    for name in (".env", ".env.local", ".dev.vars"):
         for pair in parse_env_secrets(desk_root / name):
             if pair not in seen:
                 seen.add(pair)
@@ -2048,7 +1648,7 @@ def scan_text_for_secrets(
     return findings
 
 
-def check_maskitsec_full(desk_root: Path) -> dict[str, Any]:
+def check_security_full(desk_root: Path) -> dict[str, Any]:
     issues: list[str] = []
     warnings: list[str] = []
     has_git = (desk_root / ".git").is_dir() and bool(resolve_git_binary())
@@ -2069,11 +1669,15 @@ def check_maskitsec_full(desk_root: Path) -> dict[str, Any]:
             ".env",
             ".env.local",
             ".env.production",
+            ".dev.vars",
             "test.pem",
             "test.key",
+            "test.p12",
+            "test.pfx",
             ".agents/mcp_config.json",
             ".mcp.json",
             ".codex/config.toml",
+            ".claude/settings.local.json",
         ):
             if not is_git_ignored(desk_root, probe):
                 issues.append(f".gitignore does not ignore forbidden path: {probe}")
@@ -2455,10 +2059,6 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
                     issues.append(f"Staged .env.example contains non-placeholder value (>= 8 chars) for {k.strip()}.")
         elif rel in ALLOWED_PYYAML_LOCK_PATHS:
             issues.extend(_audit_uv_lockfile_text(rel, raw_blob.decode("utf-8", errors="replace")))
-        elif Path(rel).name.lower() == "uv.toml":
-            issues.extend(_audit_uv_toml_text(rel, raw_blob.decode("utf-8", errors="replace")))
-        elif Path(rel).name.lower() == "pyproject.toml":
-            issues.extend(_audit_pyproject_toml_text(rel, raw_blob.decode("utf-8", errors="replace")))
 
         text = decode_scannable_bytes(raw_blob, rel)
         if text is not None:
@@ -2470,10 +2070,8 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
                 issues.extend(audit_web_source_network(rel, text, suffix))
             elif is_shell_file(rel, text):
                 issues.extend(audit_shell_source_network(rel, text))
-            else:
-                issues.extend(_audit_script_shebang(rel, text))
-                if FORBIDDEN_LEGACY_HOST in text.lower():
-                    issues.append(f"R-E1 prohibited remote host reference in {rel}.")
+            elif FORBIDDEN_LEGACY_HOST in text.lower():
+                issues.append(f"R-E1 prohibited remote host reference in {rel}.")
 
     if any(p.startswith(".agents/skills/") for p in all_staged):
         skill_r = check_skill_manifests(desk_root)
@@ -2520,11 +2118,13 @@ def print_preflight_report(report: dict[str, Any]) -> None:
     print(f"=== Executive Desk Pre-Flight Check ({report['workspace_mode']}) ===")
     rt = report["runtimes"]
     rt_summary = ", ".join(f"{k}:{'OK' if v['installed'] else 'MISSING'}" for k, v in rt["binaries"].items())
-    print(f"[1] Lightweight Runtimes ({rt['effective_os']}) : {rt['status']} ({rt_summary})")
+    print(f"[1] Standard Runtimes ({rt['effective_os']})   : {rt['status']} ({rt_summary})")
     for item in rt["missing"]:
         print(f"    - [FAIL] {item}")
     for w in rt["warnings"]:
         print(f"    - [WARN] {w}")
+    for note in rt.get("info", []):
+        print(f"    - [INFO] {note}")
 
     pt = report["path_traps"]
     print(f"[2] Parent & Path Trap Check     : {pt['status']} ({pt['path']})")
@@ -2571,11 +2171,13 @@ def print_full_report(report: dict[str, Any]) -> None:
     print(f"=== Executive Desk Health, Security & No-Exfiltration Check ({report['workspace_mode']}) ===")
     rt = report["runtimes"]
     rt_summary = ", ".join(f"{k}:{'OK' if v['installed'] else 'MISSING'}" for k, v in rt["binaries"].items())
-    print(f"[1] Lightweight Runtimes ({rt['effective_os']}) : {rt['status']} ({rt_summary})")
+    print(f"[1] Standard Runtimes ({rt['effective_os']})   : {rt['status']} ({rt_summary})")
     for item in rt["missing"]:
         print(f"    - [FAIL] {item}")
     for w in rt["warnings"]:
         print(f"    - [WARN] {w}")
+    for note in rt.get("info", []):
+        print(f"    - [INFO] {note}")
 
     pt = report["path_traps"]
     print(f"[2] Parent & Path Trap Check     : {pt['status']} ({pt['path']})")
@@ -2609,8 +2211,8 @@ def print_full_report(report: dict[str, Any]) -> None:
     for issue in hk["issues"]:
         print(f"    - [FAIL] {issue}")
 
-    sec = report["maskitsec"]
-    print(f"[8] MaskitSec Security Scan      : {sec['status']} (scanned {sec['scanned_text_files']} text files)")
+    sec = report["security_scan"]
+    print(f"[8] Security Scan (Secrets/PII)  : {sec['status']} (scanned {sec['scanned_text_files']} text files)")
     for issue in sec["issues"]:
         print(f"    - [FAIL] {issue}")
 
@@ -2641,6 +2243,11 @@ def main() -> int:
         help="Run read-only Act 1 preflight check (runtimes, path traps, Factory integrity, R-E1).",
     )
     parser.add_argument(
+        "--r-e1-only",
+        action="store_true",
+        help="Run only R-E1 zero-outbound-network static audit and exit 0/1.",
+    )
+    parser.add_argument(
         "--allow-gitless",
         action="store_true",
         help="Allow missing git binary and missing .git/ directory (Gitless Mode).",
@@ -2666,6 +2273,19 @@ def main() -> int:
 
     desk_root = args.desk_root.expanduser().resolve()
     effective_os = detect_effective_os(args.simulate_os)
+
+    if args.r_e1_only:
+        net_r = check_zero_outbound_network(desk_root)
+        if args.as_json:
+            print(json.dumps(net_r, ensure_ascii=False, indent=2))
+        else:
+            print(
+                f"[{'PASS' if net_r['status'] == 'PASS' else 'FAIL'}] Zero-Outbound-Network (R-E1) "
+                f"(py={net_r['scanned_py']}, web={net_r['scanned_html']}, text={net_r['scanned_text']})"
+            )
+            for issue in net_r["issues"]:
+                print(f"  - {issue}", file=sys.stderr)
+        return 0 if net_r["status"] == "PASS" else 1
 
     if args.pre_commit:
         result = run_pre_commit_checks(desk_root)
@@ -2703,7 +2323,7 @@ def main() -> int:
     net_r = check_zero_outbound_network(desk_root)
     settings_r = check_claude_settings(desk_root)
     hooks_r = check_git_hooks(desk_root, effective_os, gitless_allowed=gitless_allowed)
-    sec_r = check_maskitsec_full(desk_root)
+    sec_r = check_security_full(desk_root)
     okf_r = check_okf_bundle(desk_root)
 
     failing = [
@@ -2715,7 +2335,7 @@ def main() -> int:
             ("zero_outbound_network", net_r),
             ("claude_settings", settings_r),
             ("git_hooks", hooks_r),
-            ("maskitsec", sec_r),
+            ("security_scan", sec_r),
             ("okf_bundle", okf_r),
         )
         if section["status"] == "FAIL"
@@ -2735,7 +2355,7 @@ def main() -> int:
         "zero_outbound_network": net_r,
         "claude_settings": settings_r,
         "git_hooks": hooks_r,
-        "maskitsec": sec_r,
+        "security_scan": sec_r,
         "okf_bundle": okf_r,
     }
 

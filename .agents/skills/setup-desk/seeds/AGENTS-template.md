@@ -68,13 +68,13 @@
 
 ---
 
-## 5. `MaskitSec` 보안 · `개인정보보호법 제28조의8` · 법무/노무 안전선
+## 5. 보안 이중 잠금 (`Credential Dual Lock`) · `개인정보보호법 제28조의8` · 법무/노무 안전선
 
 ### 5.1 개인정보 국외이전 회피 (`개인정보보호법 제28조의8`)
 - 해외 상용 AI 모델에 전송되는 파일·텍스트에 불필요한 개인정보(주민등록번호, 개인 휴대전화, 자택 주소, 계좌번호 등)나 결합 재식별 위험 조합(`소속 팀 + 직급 + 입사연도/생년`, `세부 주소 + 특이 거래액`, `전화 뒷자리 + 주문번호`)이 감지되면 즉시 작업을 멈추고 **해당 열 자체를 사전에 삭제(`Drop`)**하거나 일련기호(`[고객_A]`, `[계약_001]`)로 치환한 사본만 투입하도록 안내합니다.
 
 ### 5.2 시크릿 이중 잠금 (`Dual Lock`) 및 키 유출 5단계 골든타임 수습
-- `.env`, `.env.local`, `*.pem`, `*.key` 등 실제 시크릿 파일은 열람·출력·하드코딩을 절대 금지합니다(`.env.example` 빈칸 양식만 참조).
+- `.env`, `.env.local`, `.dev.vars`, `*.pem`, `*.key`, `*.p12`, `*.pfx` 등 실제 시크릿 파일은 열람·출력·하드코딩을 절대 금지합니다(`.env.example` 빈칸 양식만 참조).
 - 만약 비밀키·토큰이 문서·채팅·코드에 노출되었다면 텍스트 삭제에 그치지 말고 즉시 5단계를 실행합니다:
   1. **즉시 폐기 (`Revoke`)**: 해당 서비스 콘솔에서 노출 키 즉시 비활성화·폐기
   2. **최소 권한 교체 (`Rotate`)**: 사용처 전수 확인 후 최소 권한 새 키를 로컬 `.env`에만 주입
@@ -94,7 +94,7 @@
 
 ## 6. 데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`) & 3단계 확장 경계
 
-- 이 비서실은 **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`)** 로컬 경계를 준수합니다. 모든 스크립트는 표준 `uv run --script`로 실행되며 임의 외부 전송·텔레메트리·CDN 호출이 0건입니다(`check_desk.py` 및 `audit_desk.py` AST로 `urllib.request`/`http.client`/`http.cookiejar`/`urlopen` 등 차단, `urllib.parse`만 정확 예외). HTML 산출물은 외부 서버·CDN 요청이 `0`건인 단일 로컬 HTML 파일로 생성합니다.
+- 이 비서실은 **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`)** 로컬 경계를 준수합니다. 모든 스크립트는 표준 `uv run --script`로 실행되며 임의 외부 전송·텔레메트리·CDN 호출이 0건입니다(`scripts/check_desk.py` 단일 SSoT 경량 실수 유출 방지(`Accidental Leak Guard`)가 직접 네트워크 모듈·전송 명령·외부 리소스를 차단, `urllib.parse`와 일반 `npm`/`pnpm`/`npx`/`node`는 허용). HTML 산출물은 외부 서버·CDN 요청이 `0`건인 단일 로컬 HTML 파일로 생성합니다.
 - **3단계 확장 사다리 (`3-Tier Expansion Ladder`)**:
   1. **1단계 · 비서실 내부 반복 업무**: [`hire-role`](.agents/skills/hire-role/SKILL.md)로 표준 직무 스킬(`.agents/skills/role-<slug>/`) 채용
   2. **2단계 · 독립 실행 워크스페이스/프로젝트 분리**: [`build-harness`](.agents/skills/build-harness/SKILL.md)로 형제 폴더(`../<slug>`) Tri-Agent 표준 하네스 구축
