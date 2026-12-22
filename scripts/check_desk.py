@@ -12,7 +12,9 @@ Active Desk Git Mode, Active Desk Gitless Mode, and Pure-Agent Fallback:
 2. Parent & Path Trap Detection (R-E3 — double-ZIP, Temp/.zip, Downloads, Cloud-Sync).
 3. Standard Harness Guard & Tri-Agent Linking (R-E2, R-E4, Pure-Agent Fallback aware).
 4. No Outbound Data Exfiltration Static Audit (R-E1 — Python AST + subprocess/exec/eval + shell + HTML/CSS/JS/SVG).
-   Note: R-E1 is a defense-in-depth static guardrail for non-developer executive desks, not an OS/VM runtime sandbox.
+   Note: R-E1 is a defense-in-depth static guardrail for non-developer executive desks (not an OS/VM runtime sandbox);
+   deliberate adversarial evasion (e.g., _ctypes, combined short flags like -Ic/-lc, runtime string assembly via
+   "".join/f-strings, or command strings stored in variables) is accepted residual risk under this model.
 5. .claude/settings.json MaskitSec Dual Lock (recursive globs, MCP configs, shell guards).
 6. POSIX LF Git Hooks & core.hooksPath verification.
 7. MaskitSec Secret, API Token, Korean RRN & Mobile PII Scan (UTF-8 / UTF-16 / CP949 / Latin-1).
@@ -60,6 +62,7 @@ FORBIDDEN_PY_MODULES = {
     "_socket",
     "_ssl",
     "ctypes",
+    "pty",
     "multiprocessing.managers",
     "email.utils",
     "socket",
@@ -104,17 +107,18 @@ PEP723_BLOCK_RE = re.compile(r"(?m)^# /// script[ \t]*\n((?:#(?:[ \t].*)?\n)*?)#
 PEP723_OPEN_RE = re.compile(r"(?m)^# /// script[ \t]*$")
 SHEBANG_FORBIDDEN_RE = re.compile(
     r"(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b"
-    r"|(?:^|\s)-(?:w|i|f)\b|\buv(?:\.exe)?\s+tool\s+(?:run|install)\b|\b(?:uvx|npx|bunx|pipx)\b)",
+    r"|(?:^|\s)-(?:w|i|f)\S*|\buv(?:\.exe)?\s+tool\s+(?:run|install)\b|\b(?:uvx|npx|bunx|pipx)\b)",
     re.IGNORECASE,
 )
 SHEBANG_PY_OR_UV_RE = re.compile(r"(?:python|(?:^|[\s/])uvx?(?=$|\s))", re.IGNORECASE)
 UV_TOML_FORBIDDEN_KEYS = frozenset({"index-url", "default-index", "extra-index-url", "find-links", "index"})
+PYPROJECT_UV_FORBIDDEN_KEYS = frozenset({"index-url", "default-index", "extra-index-url", "find-links", "index", "sources"})
 BENIGN_HEREDOC_RE = re.compile(
-    r"^\s*(?:cat|echo|printf)(?:\s+>&[12])?\s*<<-?\s*['\"]?([A-Za-z0-9_]+)['\"]?(?:\s+>&[12])?\s*$"
+    r"""^\s*(?:cat|echo|printf)(?:\s+>&[12])?\s*<<-?\s*(['"])([A-Za-z0-9_]+)\1(?:\s+>&[12])?\s*$"""
 )
 SUBPROCESS_INLINE_EXEC_RE = re.compile(r"(?:^|\s)-c(?:\s|$)")
 SUBPROCESS_UV_RUN_FLAG_RE = re.compile(
-    r"^(?:--with(?:=.*)?|-w|--index(?:-url)?(?:=.*)?|--default-index(?:=.*)?|--extra-index-url(?:=.*)?|--find-links(?:=.*)?|-i|-f)$",
+    r"^(?:--with(?:=.*)?|-w\S*|--index(?:-url)?(?:=.*)?|--default-index(?:=.*)?|--extra-index-url(?:=.*)?|--find-links(?:=.*)?|-i\S*|-f\S*)$",
     re.IGNORECASE,
 )
 FORBIDDEN_AST_NAMES = frozenset({"__builtins__", "__import__", "eval", "exec", "compile", "globals", "vars"})
@@ -160,35 +164,40 @@ FORBIDDEN_GETATTR_NAMES = frozenset({
     "call",
     "check_call",
     "check_output",
+    "getoutput",
+    "getstatusoutput",
     "system",
     "popen",
 })
-SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output"})
+SUBPROCESS_EXEC_FUNCS = frozenset({"run", "Popen", "call", "check_call", "check_output", "getoutput", "getstatusoutput"})
 
 SUBPROCESS_NET_RE = re.compile(
-    r"(?:\b(?:curl|wget|nc|ncat|netcat|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?\b"
+    r"(?:\b(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?\b"
     r"|\bNet\.WebClient\b"
     r"|\bpip3?(?:\.exe)?\s+install\b"
-    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|exec)\b"
-    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|ci|exec)\b"
+    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:i|install|add|dlx)\b"
     r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
-    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add)\b"
-    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\b))"""
-    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|INDEX)\s*="
+    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"
+    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
+    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="
     r"|https?://|wss?://|ftp://|/dev/tcp/)",
     re.IGNORECASE,
 )
 
 SHELL_NET_RE = re.compile(
-    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
+    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
     r"|\bNet\.WebClient\b"
+    r"|\b(?:python3?|py)\b(?:\.exe)?[^\n]*\s-c(?:\s|$)"
+    r"|\bnode(?:\.exe)?[^\n]*\s-(?:e|p)\b"
+    r"|\b(?:perl|ruby)(?:\.exe)?[^\n]*\s-e\b"
     r"|\bpip3?(?:\.exe)?\s+install\b"
-    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|exec)\b"
-    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
+    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|ci|exec)\b"
+    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:i|install|add|dlx)\b"
     r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
-    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add)\b"
-    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\b))"""
-    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|INDEX)\s*="
+    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"
+    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
+    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="
     r"|/dev/tcp/",
     re.IGNORECASE,
 )
@@ -1097,6 +1106,35 @@ def _audit_uv_toml_text(rel_posix: str, raw_text: str) -> list[str]:
     return issues
 
 
+def _audit_pyproject_toml_text(rel_posix: str, raw_text: str) -> list[str]:
+    issues: list[str] = []
+    try:
+        parsed = tomllib.loads(raw_text)
+    except tomllib.TOMLDecodeError as exc:
+        return [f"R-E1 invalid pyproject.toml TOML in {rel_posix}: {exc}"]
+
+    tool_val = next((v for k, v in parsed.items() if str(k).lower() == "tool"), None)
+    if not isinstance(tool_val, dict):
+        return issues
+    uv_val = next((v for k, v in tool_val.items() if str(k).lower() == "uv"), None)
+    if uv_val is None:
+        return issues
+
+    def _walk(val: Any, path: str = "tool.uv") -> None:
+        if isinstance(val, dict):
+            for k, v in val.items():
+                cur = f"{path}.{k}"
+                if str(k).lower() in PYPROJECT_UV_FORBIDDEN_KEYS:
+                    issues.append(f"R-E1 forbidden pyproject.toml uv redirect key ({cur}) in {rel_posix}.")
+                _walk(v, cur)
+        elif isinstance(val, list):
+            for idx, item in enumerate(val):
+                _walk(item, f"{path}[{idx}]")
+
+    _walk(uv_val)
+    return issues
+
+
 def _audit_uv_lockfile_text(lock_rel: str, raw_text: str) -> list[str]:
     issues: list[str] = []
     try:
@@ -1526,7 +1564,7 @@ def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | N
                     )
                 else:
                     attr_val = attr_node.value
-                    if attr_val in FORBIDDEN_GETATTR_NAMES or attr_val.startswith(("exec", "spawn")):
+                    if attr_val in FORBIDDEN_GETATTR_NAMES or attr_val.startswith(("exec", "spawn", "posix_spawn")):
                         issues.append(
                             f"R-E1 forbidden getattr() attribute lookup in {rel_posix}:{node.lineno}: {attr_val!r}"
                         )
@@ -1537,7 +1575,7 @@ def audit_python_source_network(rel_posix: str, source: str, desk_root: Path | N
                         is_subproc = True
                     elif canon.startswith("os."):
                         os_fn = canon.split(".", 1)[1]
-                        if os_fn in {"system", "popen"} or os_fn.startswith(("exec", "spawn")):
+                        if os_fn in {"system", "popen"} or os_fn.startswith(("exec", "spawn", "posix_spawn")):
                             is_subproc = True
                 if is_subproc:
                     str_args = _iter_ast_string_constants(node)
@@ -1632,7 +1670,7 @@ def audit_shell_source_network(rel_posix: str, source: str) -> list[str]:
                 continue
             m_hd = BENIGN_HEREDOC_RE.match(line)
             if m_hd:
-                in_benign_heredoc = m_hd.group(1)
+                in_benign_heredoc = m_hd.group(2)
                 continue
             pending_lno = idx
         line_clean = line.rstrip("\r")
@@ -1657,7 +1695,7 @@ def decode_scannable_bytes(raw: bytes, rel_posix: str) -> str | None:
     force_text = (
         ext in FORCE_TEXT_EXTENSIONS
         or rel_posix.startswith("scripts/hooks/")
-        or Path(rel_posix).name.lower() == "uv.toml"
+        or Path(rel_posix).name.lower() in {"uv.toml", "pyproject.toml"}
     )
     if b"\x00" in raw[:8192]:
         if not force_text:
@@ -1743,6 +1781,8 @@ def check_zero_outbound_network(desk_root: Path) -> dict[str, Any]:
 
             if fp.name.lower() == "uv.toml":
                 issues.extend(_audit_uv_toml_text(rel_posix, text))
+            elif fp.name.lower() == "pyproject.toml":
+                issues.extend(_audit_pyproject_toml_text(rel_posix, text))
 
             suffix = fp.suffix.lower()
             if is_python_file(rel_posix, text):
@@ -2314,6 +2354,8 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
             issues.extend(_audit_uv_lockfile_text(rel, raw_blob.decode("utf-8", errors="replace")))
         elif Path(rel).name.lower() == "uv.toml":
             issues.extend(_audit_uv_toml_text(rel, raw_blob.decode("utf-8", errors="replace")))
+        elif Path(rel).name.lower() == "pyproject.toml":
+            issues.extend(_audit_pyproject_toml_text(rel, raw_blob.decode("utf-8", errors="replace")))
 
         text = decode_scannable_bytes(raw_blob, rel)
         if text is not None:
