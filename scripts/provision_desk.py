@@ -1147,11 +1147,17 @@ def main() -> int:
             ],
             staging_dir,
         )
+        proxy_hint = (
+            "\n[안내] 최초 1회 OKF v0.3 검증(PyYAML 캐싱)에는 인터넷 연결이 필요합니다.\n"
+            "       사내 보안 프록시/SSL 인증서 환경이라면 `UV_NATIVE_TLS=1` 또는 "
+            "`SSL_CERT_FILE=<사내-CA-경로>`를 설정한 뒤 다시 실행하세요."
+        )
         try:
             okf_parsed = json.loads(okf_out)
         except json.JSONDecodeError as exc:
             raise RuntimeError(
-                f"validate.py kb --strict --json 출력 파싱 실패 (exit {okf_rc}): {(okf_err or okf_out).strip()}"
+                f"validate.py kb --strict --json 출력 파싱 실패 (exit {okf_rc}): "
+                f"{(okf_err or okf_out).strip()}{proxy_hint}"
             ) from exc
         okf_errors = int(okf_parsed.get("errors", 0))
         okf_warnings = int(okf_parsed.get("warnings", 0))
@@ -1161,9 +1167,16 @@ def main() -> int:
             f"{okf_errors} errors, {okf_warnings} warnings, {okf_info} info"
         )
         if okf_rc != 0 or okf_errors != 0 or okf_warnings != 0:
+            err_detail = (okf_err or okf_out).strip()
+            extra_hint = (
+                proxy_hint
+                if okf_rc == 2
+                or any(tok in err_detail.lower() for tok in ("tls", "ssl", "proxy", "certificate", "connect", "download", "pypi"))
+                else ""
+            )
             raise RuntimeError(
                 f"validate.py kb --strict 검증 실패 (exit {okf_rc}, errors={okf_errors}, warnings={okf_warnings}): "
-                f"{(okf_err or okf_out).strip()}"
+                f"{err_detail}{extra_hint}"
             )
 
         # Initialize Git Mode OR Gitless Mode inside staging directory

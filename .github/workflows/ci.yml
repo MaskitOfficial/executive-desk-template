@@ -322,7 +322,7 @@ jobs:
                   )
                   assert pos_aud["checks"]["zero_outbound_network"]["status"] == "PASS", pos_aud["checks"]["zero_outbound_network"]
 
-                  # Negative R-E1 test: ALL 10 vectors MUST FAIL in BOTH check_desk.py and audit_desk.py
+                  # Negative R-E1 test: ALL 21 vectors (10 baseline + 10 adversarial AST/PEP723 + .desk walk parity) MUST FAIL in BOTH check_desk.py and audit_desk.py
                   neg_r1 = e2e_root / "neg-r1"
                   shutil.copytree(REPO_ROOT, neg_r1, ignore=shutil.ignore_patterns(".git"))
                   neg_files = {
@@ -336,9 +336,22 @@ jobs:
                       "bad_cdn.html": '<!doctype html><script src="https://example.com/a.js"></script>\n',
                       "bad_esm.html": '<!doctype html><script type="module">import x from "https://cdn.example/a.js";</script>\n',
                       "bad_style.css": "body { background: url(https://example.com/bg.png); }\n",
+                      "bad_importlib_rel.py": 'import importlib\nimportlib.import_module(".request", "urllib").build_opener()\n',
+                      "bad_importlib_util.py": 'import importlib.util\nimportlib.util.find_spec("http.client")\n',
+                      "bad_importlib_alias.py": 'from importlib import import_module as im\nim("socket")\n',
+                      "bad_builtins_alias.py": 'from builtins import __import__ as bi\nbi("urllib.request")\n',
+                      "bad_getattr_builtins.py": 'import builtins\ngetattr(builtins, "__import__")("socket")\n',
+                      "bad_sub_alias.py": 'import subprocess as sp\nsp.run(["curl", "https://example.com"])\n',
+                      "bad_sub_from.py": 'from subprocess import run\nrun(["curl", "https://example.com"])\n',
+                      "bad_wsgiref.py": "import wsgiref.simple_server\n",
+                      "bad_urllib_parse_star.py": "from urllib.parse import *\n",
+                      "bad_pep723_dep.py": '# /// script\n# dependencies = ["requests"]\n# ///\nprint("hi")\n',
+                      ".desk/bad_hidden_net.py": "import socket\n",
                   }
                   for fname, fbody in neg_files.items():
-                      (neg_r1 / fname).write_text(fbody, encoding="utf-8", newline="\n")
+                      target_f = neg_r1 / fname
+                      target_f.parent.mkdir(parents=True, exist_ok=True)
+                      target_f.write_text(fbody, encoding="utf-8", newline="\n")
 
                   neg_proc = run(
                       [UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"],
@@ -365,7 +378,7 @@ jobs:
                   aud_joined = "\n".join(neg_aud_report["checks"]["zero_outbound_network"]["issues"])
                   for fname in neg_files:
                       assert fname in aud_joined, f"audit_desk.py missed R-E1 trap {fname}:\n{aud_joined}"
-                  print("[E2E 2/12 PASS] R-E1 No-Exfiltration positive/negative AST/CSS/HTML (check_desk+audit_desk) & 14 scripts --help exit 0")
+                  print("[E2E 2/12 PASS] R-E1 No-Exfiltration positive + 21 adversarial AST/PEP723/.desk/CSS/HTML (check_desk+audit_desk) & 14 scripts --help exit 0")
 
                   # E2E 3/12: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
                   ws_dir = e2e_root / "workspace"

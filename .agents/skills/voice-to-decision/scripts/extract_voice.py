@@ -460,7 +460,7 @@ def main() -> int:
 
     parser = argparse.ArgumentParser(
         description=(
-            "Offline Local Voice & Transcript Extractor (100%% stdlib, zero outbound network): "
+            "Local Voice & Transcript Extractor (100%% stdlib, No Outbound Data Exfiltration): "
             "extracts Apple Voice Memos .m4a tsrp atom and .txt/.md/.srt/.vtt transcripts."
         )
     )

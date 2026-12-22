@@ -715,7 +715,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Contract 10-Clause Toxic Scanner, Labor 3.3%% Calculator & STOP_ESCALATE Brief Generator "
-            "(100%% stdlib, zero outbound network)."
+            "(100%% stdlib, No Outbound Data Exfiltration)."
         )
     )
     parser.add_argument("--file", type=Path, default=None, help="Contract or labor document file (.md/.txt/.docx/.hwpx) to screen.")
