@@ -14,7 +14,7 @@ description: "Interactively hire a new custom AI executive staff role (role-<slu
 대표님이 참고할 기존 폴더를 알려주시면 먼저 읽기 전용 스키마 스캐너를 실행해 파일명 패턴, 확장자 분포, `.csv`/`.xlsx` 헤더 컬럼, `.docx`/`.hwpx` 문서 구조를 파악합니다(스캔 전후 파일 크기·수정 시각을 대조해 원본 `0`바이트 불변을 보장):
 
 ```bash
-uv run --no-cache --script .agents/skills/hire-role/scripts/scan_folder_schema.py \
+uv run --script .agents/skills/hire-role/scripts/scan_folder_schema.py \
   --path "<기존-자료-폴더-경로>"
 ```
 
@@ -36,7 +36,7 @@ uv run --no-cache --script .agents/skills/hire-role/scripts/scan_folder_schema.p
 합의가 끝나면 아래 스크립트로 `.agents/skills/role-<slug>/SKILL.md`와 `references/manual.md`를 생성합니다:
 
 ```bash
-uv run --no-cache --script .agents/skills/hire-role/scripts/scaffold_role_skill.py \
+uv run --script .agents/skills/hire-role/scripts/scaffold_role_skill.py \
   --slug advisory \
   --title "월간 자문사 정산·청구 담당" \
   --summary "월간 자문사 청구서 대조, 부가세 10% 검산 및 이상 청구 보고 전담 AI 직무" \
@@ -48,5 +48,6 @@ uv run --no-cache --script .agents/skills/hire-role/scripts/scaffold_role_skill.
 ```
 
 - **3대 에이전트 즉시 반영**: 활성 비서실에서는 `.claude/skills`가 OS 네이티브 링크(macOS 심볼릭 링크 / Windows NTFS Junction)로 연결되어 있어 별도 동기화 없이 `Antigravity` · `Codex` · `Claude Code` 3대 도구에 즉시 노출됩니다.
-- **OKF 단일 정본 동기화**: 스크립트가 `kb/references/company-profile.md`의 활성 스킬 로스터 표와 `kb/log.md`를 함께 갱신하고 `validate_okf.py kb` (`0 error(s), 0 warning(s)`)를 자동 검증합니다.
+- **OKF v0.3 단일 정본 동기화**: 스크립트가 `kb/references/company-profile.md`의 활성 스킬 로스터 표와 `generated` 타임스탬프, `kb/log.md`를 함께 갱신하고 `validate.py kb --strict` (`0 errors, 0 warnings`)를 자동 검증합니다.
+- **역할 경계 (3단계 확장 사다리)**: 비서실 내부 반복 업무는 `hire-role`(`role-*`)로 채용하고, 독립 코드/실행 프로젝트를 형제 폴더(`../<slug>`)로 분리할 때는 `build-harness` 스킬을 사용합니다.
 - **금지 사항**: 비표준 `.agents/departments/` 폴더나 `GEMINI.md`는 절대 생성하지 않습니다.

@@ -38,18 +38,22 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py --check-only
-          UV_OFFLINE=1 uv run --no-cache --script scripts/check_desk.py --preflight
-          UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py
-          UV_OFFLINE=1 uv run --no-cache --script scripts/check_desk.py
-          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/manage-okf-knowledge/scripts/validate_okf.py kb
-          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/explore-okf-knowledge/scripts/search_okf.py kb --sitemap
-          UV_OFFLINE=1 uv run --no-cache --script .agents/skills/cross-audit/scripts/audit_desk.py --check-samples
+          export PYTHONDONTWRITEBYTECODE=1
+          uv run --script scripts/sync_desk.py --check-only
+          uv run --script scripts/check_desk.py --preflight
+          uv run --script scripts/sync_desk.py
+          uv run --script scripts/check_desk.py
+          uv run --script .agents/skills/okf-generate/scripts/validate.py kb --strict
+          uv run --script .agents/skills/okf-consume/scripts/scan.py kb
+          uv run --script .agents/skills/okf-garden/scripts/audit_okf.py kb --strict --json
+          uv run --script .agents/skills/build-harness/scripts/verify_harness.py --diagnose .
+          uv run --script .agents/skills/cross-audit/scripts/audit_desk.py --check-samples
 
       - name: Cross-OS & Domain 12-Scenario Clean-Room E2E Suite
         shell: bash
         run: |
           set -euo pipefail
+          export PYTHONDONTWRITEBYTECODE=1
           uv run --python ">=3.11" python -X utf8 - <<'PY'
           # -*- coding: utf-8 -*-
           from __future__ import annotations
@@ -210,10 +214,11 @@ jobs:
 
 
           def main() -> None:
-              env_offline = dict(os.environ)
-              env_offline["UV_OFFLINE"] = "1"
+              base_env = dict(os.environ)
+              base_env["PYTHONDONTWRITEBYTECODE"] = "1"
+              uv_cache_dir = base_env.get("UV_CACHE_DIR") or run([UV_BIN, "cache", "dir"], cwd=REPO_ROOT, env=base_env).stdout.strip()
 
-              # E2E 1/12: Factory Integrity (0 symlinks, 0 CRLF, 0 non-standard dirs, 8 skills mirrored)
+              # E2E 1/12: Factory Integrity (0 symlinks, 0 CRLF, 0 non-standard dirs, 10 skills mirrored, archive/)
               ls_s = run([GIT_BIN, "-c", "core.quotePath=false", "ls-files", "-s"], cwd=REPO_ROOT).stdout
               symlinks_git = [
                   ln for ln in ls_s.splitlines() if ln.strip() and ln.split(None, 3)[0] == "120000"
@@ -237,8 +242,10 @@ jobs:
                   assert not (REPO_ROOT / bad).exists(), f"Prohibited path exists: {bad}"
               expected_skills = {
                   "setup-desk",
-                  "explore-okf-knowledge",
-                  "manage-okf-knowledge",
+                  "okf-consume",
+                  "okf-generate",
+                  "okf-garden",
+                  "build-harness",
                   "voice-to-decision",
                   "contract-labor-guard",
                   "inbox-organizer",
@@ -246,8 +253,12 @@ jobs:
                   "cross-audit",
               }
               actual_skills = {p.name for p in (REPO_ROOT / ".agents" / "skills").iterdir() if p.is_dir()}
-              assert expected_skills.issubset(actual_skills), f"Missing skills: {expected_skills - actual_skills}"
-              print("[E2E 1/12 PASS] Factory integrity (0 symlinks, 0 CRLF, 8 skills mirrored, 0 forbidden paths)")
+              claude_skills = {p.name for p in (REPO_ROOT / ".claude" / "skills").iterdir() if p.is_dir()}
+              assert actual_skills == expected_skills, f"Unexpected .agents/skills: {actual_skills}"
+              assert claude_skills == expected_skills, f"Unexpected .claude/skills: {claude_skills}"
+              assert (REPO_ROOT / "archive" / "runs" / ".gitkeep").is_file()
+              assert (REPO_ROOT / "archive" / "logs" / ".gitkeep").is_file()
+              print("[E2E 1/12 PASS] Factory integrity (0 symlinks, 0 CRLF, 10 skills mirrored, archive/ & 0 forbidden paths)")
 
               runner_temp_raw = os.environ.get("RUNNER_TEMP", "")
               if runner_temp_raw and "appdata/local/temp" not in runner_temp_raw.replace("\\", "/").lower() and "/var/folders/" not in runner_temp_raw:
@@ -260,7 +271,7 @@ jobs:
               e2e_root.mkdir(parents=True, exist_ok=True)
 
               try:
-                  # E2E 2/12: Zero-Outbound-Network (R-E1) positive + negative guard + --help exit 0 across all scripts
+                  # E2E 2/12: No Outbound Exfiltration (R-E1) positive + negative guard (check_desk + audit_desk) & --help exit 0 across all 14 scripts
                   all_scripts = [
                       "scripts/check_desk.py",
                       "scripts/sync_desk.py",
@@ -271,64 +282,103 @@ jobs:
                       ".agents/skills/voice-to-decision/scripts/extract_voice.py",
                       ".agents/skills/hire-role/scripts/scan_folder_schema.py",
                       ".agents/skills/hire-role/scripts/scaffold_role_skill.py",
-                      ".agents/skills/manage-okf-knowledge/scripts/validate_okf.py",
-                      ".agents/skills/explore-okf-knowledge/scripts/search_okf.py",
+                      ".agents/skills/okf-generate/scripts/validate.py",
+                      ".agents/skills/okf-consume/scripts/scan.py",
+                      ".agents/skills/okf-garden/scripts/audit_okf.py",
+                      ".agents/skills/okf-garden/scripts/move_okf.py",
+                      ".agents/skills/build-harness/scripts/verify_harness.py",
                   ]
                   for sc in all_scripts:
-                      run([UV_BIN, "run", "--no-cache", "--script", sc, "--help"], cwd=REPO_ROOT, env=env_offline)
+                      run([UV_BIN, "run", "--script", sc, "--help"], cwd=REPO_ROOT, env=base_env)
 
                   chk_json = json.loads(
                       run(
-                          [UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py", "--json"],
+                          [UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"],
                           cwd=REPO_ROOT,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert chk_json["zero_outbound_network"]["status"] == "PASS"
 
+                  # Positive R-E1 test: exact urllib.parse imports MUST PASS in both check_desk.py and audit_desk.py
+                  pos_r1 = e2e_root / "pos-r1"
+                  shutil.copytree(REPO_ROOT, pos_r1, ignore=shutil.ignore_patterns(".git"))
+                  (pos_r1 / "good_parse.py").write_text(
+                      "import urllib.parse\nfrom urllib.parse import unquote\nfrom urllib import parse\n"
+                      "print(unquote('a%20b'), parse.quote('c d'))\n",
+                      encoding="utf-8",
+                      newline="\n",
+                  )
+                  pos_chk = json.loads(
+                      run([UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"], cwd=pos_r1, env=base_env).stdout
+                  )
+                  assert pos_chk["zero_outbound_network"]["status"] == "PASS", pos_chk["zero_outbound_network"]
+                  pos_aud = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", ".agents/skills/cross-audit/scripts/audit_desk.py", "--json"],
+                          cwd=pos_r1,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert pos_aud["checks"]["zero_outbound_network"]["status"] == "PASS", pos_aud["checks"]["zero_outbound_network"]
+
+                  # Negative R-E1 test: ALL 10 vectors MUST FAIL in BOTH check_desk.py and audit_desk.py
                   neg_r1 = e2e_root / "neg-r1"
                   shutil.copytree(REPO_ROOT, neg_r1, ignore=shutil.ignore_patterns(".git"))
-                  (neg_r1 / "bad_net.py").write_text("import urllib.request\n", encoding="utf-8", newline="\n")
-                  (neg_r1 / "bad_sub.py").write_text("import subprocess\nsubprocess.run(['curl', 'https://example.com'])\n", encoding="utf-8", newline="\n")
-                  (neg_r1 / "bad_pip.py").write_text("import subprocess\nsubprocess.run(['pip', 'install', 'requests'])\n", encoding="utf-8", newline="\n")
-                  (neg_r1 / "bad_cdn.html").write_text(
-                      '<!doctype html><script src="https://example.com/a.js"></script>\n',
-                      encoding="utf-8",
-                      newline="\n",
-                  )
-                  (neg_r1 / "bad_esm.html").write_text(
-                      '<!doctype html><script type="module">import x from "https://cdn.example/a.js";</script>\n',
-                      encoding="utf-8",
-                      newline="\n",
-                  )
-                  (neg_r1 / "bad_style.css").write_text(
-                      "body { background: url(https://example.com/bg.png); }\n",
-                      encoding="utf-8",
-                      newline="\n",
-                  )
+                  neg_files = {
+                      "bad_urllib_bare.py": "import urllib\n",
+                      "bad_net.py": "import urllib.request\n",
+                      "bad_from_urllib.py": "from urllib import request\n",
+                      "bad_cookiejar.py": "import http.cookiejar\n",
+                      "bad_attr_bypass.py": "import urllib.parse\nurllib.request.urlopen('https://example.com')\n",
+                      "bad_sub.py": "import subprocess\nsubprocess.run(['curl', 'https://example.com'])\n",
+                      "bad_pip.py": "import subprocess\nsubprocess.run(['pip', 'install', 'requests'])\n",
+                      "bad_cdn.html": '<!doctype html><script src="https://example.com/a.js"></script>\n',
+                      "bad_esm.html": '<!doctype html><script type="module">import x from "https://cdn.example/a.js";</script>\n',
+                      "bad_style.css": "body { background: url(https://example.com/bg.png); }\n",
+                  }
+                  for fname, fbody in neg_files.items():
+                      (neg_r1 / fname).write_text(fbody, encoding="utf-8", newline="\n")
+
                   neg_proc = run(
-                      [UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py", "--json"],
+                      [UV_BIN, "run", "--script", "scripts/check_desk.py", "--json"],
                       cwd=neg_r1,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert neg_proc.returncode != 0
                   neg_report = json.loads(neg_proc.stdout)
                   assert neg_report["zero_outbound_network"]["status"] == "FAIL"
-                  assert len(neg_report["zero_outbound_network"]["issues"]) >= 6
-                  print("[E2E 2/12 PASS] Zero-Outbound-Network (R-E1) positive/negative AST/CSS/HTML & --help exit 0")
+                  chk_joined = "\n".join(neg_report["zero_outbound_network"]["issues"])
+                  for fname in neg_files:
+                      assert fname in chk_joined, f"check_desk.py missed R-E1 trap {fname}:\n{chk_joined}"
+
+                  neg_aud_proc = run(
+                      [UV_BIN, "run", "--script", ".agents/skills/cross-audit/scripts/audit_desk.py", "--json"],
+                      cwd=neg_r1,
+                      env=base_env,
+                      expect_ok=False,
+                  )
+                  assert neg_aud_proc.returncode != 0
+                  neg_aud_report = json.loads(neg_aud_proc.stdout)
+                  assert neg_aud_report["checks"]["zero_outbound_network"]["status"] == "FAIL"
+                  aud_joined = "\n".join(neg_aud_report["checks"]["zero_outbound_network"]["issues"])
+                  for fname in neg_files:
+                      assert fname in aud_joined, f"audit_desk.py missed R-E1 trap {fname}:\n{aud_joined}"
+                  print("[E2E 2/12 PASS] R-E1 No-Exfiltration positive/negative AST/CSS/HTML (check_desk+audit_desk) & 14 scripts --help exit 0")
 
                   # E2E 3/12: Immutable Factory -> sibling ../ceo-desk with clean HOME & --with-samples
                   ws_dir = e2e_root / "workspace"
                   ws_dir.mkdir(parents=True, exist_ok=True)
                   factory_clone = ws_dir / "executive-desk-template"
                   run([GIT_BIN, "clone", REPO_ROOT.as_posix(), str(factory_clone)], cwd=ws_dir)
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py"], cwd=factory_clone, env=env_offline)
+                  run([UV_BIN, "run", "--script", "scripts/sync_desk.py"], cwd=factory_clone, env=base_env)
 
                   empty_home = e2e_root / "clean-home"
                   empty_home.mkdir(parents=True, exist_ok=True)
-                  clean_home_env = dict(env_offline)
+                  clean_home_env = dict(base_env)
                   clean_home_env["HOME"] = str(empty_home)
+                  clean_home_env["UV_CACHE_DIR"] = uv_cache_dir
                   clean_home_env["GIT_CONFIG_NOSYSTEM"] = "1"
                   clean_home_env["GIT_CONFIG_GLOBAL"] = str(empty_home / ".gitconfig-none")
 
@@ -336,7 +386,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -372,6 +421,53 @@ jobs:
                   assert not (ceo_desk / ".github").exists()
                   assert not (ceo_desk / "scripts" / "provision_desk.py").exists()
                   assert not (ceo_desk / ".agents" / "skills" / "setup-desk").exists()
+                  expected_active_skills = {
+                      "okf-consume",
+                      "okf-generate",
+                      "okf-garden",
+                      "build-harness",
+                      "voice-to-decision",
+                      "contract-labor-guard",
+                      "inbox-organizer",
+                      "hire-role",
+                      "cross-audit",
+                  }
+                  ceo_skills = {p.name for p in (ceo_desk / ".agents" / "skills").iterdir() if p.is_dir()}
+                  assert ceo_skills == expected_active_skills, f"Unexpected ceo-desk skills: {ceo_skills}"
+                  assert (ceo_desk / "archive" / "runs" / ".gitkeep").is_file()
+                  assert (ceo_desk / "archive" / "logs" / ".gitkeep").is_file()
+
+                  # Verify OKF v0.3 strict validation, scan, okf-garden audit & build-harness diagnose on spawned ceo-desk
+                  ceo_val = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", ".agents/skills/okf-generate/scripts/validate.py", "kb", "--strict", "--json"],
+                          cwd=ceo_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert ceo_val["errors"] == 0 and ceo_val["warnings"] == 0, ceo_val
+                  ceo_scan = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", ".agents/skills/okf-consume/scripts/scan.py", "kb", "--json"],
+                          cwd=ceo_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert ceo_scan["okf_version"] == "0.3" and ceo_scan["summary"]["concepts"] >= 3, ceo_scan
+                  ceo_garden = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", ".agents/skills/okf-garden/scripts/audit_okf.py", "kb", "--strict", "--json"],
+                          cwd=ceo_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert ceo_garden["conformance"]["errors"] == 0 and ceo_garden["conformance"]["warnings"] == 0, ceo_garden
+                  run(
+                      [UV_BIN, "run", "--script", ".agents/skills/build-harness/scripts/verify_harness.py", "--diagnose", "."],
+                      cwd=ceo_desk,
+                      env=base_env,
+                  )
+
                   for check_f in (
                       "AGENTS.md",
                       "README.md",
@@ -386,7 +482,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -399,16 +494,15 @@ jobs:
                           "2026-99-99",
                       ],
                       cwd=factory_clone,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert bad_prov.returncode != 0 and not (ws_dir / "rollback-test-desk").exists()
-                  # Verify bracketed owner name passes OKF validation cleanly (R2-a regression)
+                  # Verify bracketed owner name passes OKF v0.3 validation cleanly (R2-a regression)
                   run(
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -428,7 +522,7 @@ jobs:
                   assert len(list(sample_inbox.iterdir())) == 4
                   assert run_bytes([GIT_BIN, "show", "HEAD:CLAUDE.md"], cwd=ceo_desk).stdout == b"@AGENTS.md\n"
                   assert run([GIT_BIN, "status", "--porcelain"], cwd=ceo_desk).stdout.strip() == ""
-                  print("[E2E 3/12 PASS] Immutable Factory -> ../ceo-desk clean-HOME spawn with 4 samples")
+                  print("[E2E 3/12 PASS] Immutable Factory -> ../ceo-desk clean-HOME spawn (9 active skills, OKF v0.3, archive/, 4 samples)")
 
                   # E2E 4/12: Double-ZIP wrapper auto-escape, Downloads/OneDrive WARN, Temp/.zip hard block
                   double_parent = e2e_root / "double-test" / "executive-desk-template-main"
@@ -438,7 +532,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -449,7 +542,7 @@ jobs:
                           "제조 · 40명",
                       ],
                       cwd=double_inner,
-                      env=env_offline,
+                      env=base_env,
                   )
                   assert (e2e_root / "double-test" / "escaped-desk").is_dir(), "Failed to auto-escape double ZIP wrapper"
 
@@ -458,7 +551,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               "scripts/check_desk.py",
                               "--preflight",
@@ -469,7 +561,7 @@ jobs:
                               "--json",
                           ],
                           cwd=factory_clone,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert {"double-zip-wrapper", "downloads-folder", "cloud-sync-folder"}.issubset(
@@ -482,7 +574,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -493,7 +584,7 @@ jobs:
                           "테스트",
                       ],
                       cwd=temp_zip_factory,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert blocked_temp.returncode != 0, "Temp/.zip preview spawn must fail non-zero"
@@ -507,7 +598,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -519,13 +609,13 @@ jobs:
                           "--gitless",
                       ],
                       cwd=gitless_factory,
-                      env=env_offline,
+                      env=base_env,
                   )
                   gitless_desk = gitless_root / "gitless-desk"
                   assert not (gitless_desk / ".git").exists()
                   assert json.loads((gitless_desk / ".desk" / "mode.json").read_text(encoding="utf-8"))["gitless"] is True
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--check-only"], cwd=gitless_desk, env=env_offline)
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=gitless_desk, env=env_offline)
+                  run([UV_BIN, "run", "--script", "scripts/sync_desk.py", "--check-only"], cwd=gitless_desk, env=base_env)
+                  run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=gitless_desk, env=base_env)
                   print("[E2E 5/12 PASS] Gitless .zip provisioning, OS links & check_desk PASS")
 
                   # E2E 6/12: Live OS-native skill & instruction link parity without sync_desk
@@ -543,7 +633,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           "scripts/provision_desk.py",
                           "--slug",
@@ -556,7 +645,7 @@ jobs:
                           "windows-fallback",
                       ],
                       cwd=factory_clone,
-                      env=env_offline,
+                      env=base_env,
                   )
                   winfb_desk = ws_dir / "winfb-desk"
                   winfb_agents = winfb_desk / "AGENTS.md"
@@ -569,7 +658,7 @@ jobs:
                   orig_agents = winfb_agents.read_text(encoding="utf-8")
                   atomic_replace_text(winfb_claude, orig_agents + "\n<!-- atomic-edit -->\n")
                   assert not os.path.samefile(winfb_agents, winfb_claude)
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--heal-links"], cwd=winfb_desk, env=env_offline)
+                  run([UV_BIN, "run", "--script", "scripts/sync_desk.py", "--heal-links"], cwd=winfb_desk, env=base_env)
                   assert "<!-- atomic-edit -->" in winfb_agents.read_text(encoding="utf-8")
                   assert os.path.samefile(winfb_agents, winfb_claude)
 
@@ -587,31 +676,30 @@ jobs:
                   atomic_replace_text(winfb_agents, base_rb + "\n<!-- c-agents -->\n")
                   atomic_replace_text(winfb_claude, base_rb + "\n<!-- c-claude -->\n")
                   c_proc = run(
-                      [UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--heal-links"],
+                      [UV_BIN, "run", "--script", "scripts/sync_desk.py", "--heal-links"],
                       cwd=winfb_desk,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert c_proc.returncode != 0 and "[CONFLICT]" in (c_proc.stderr + c_proc.stdout)
 
-                  env_cp949 = {k: v for k, v in env_offline.items() if k != "PYTHONUTF8"}
+                  env_cp949 = {k: v for k, v in base_env.items() if k != "PYTHONUTF8"}
                   env_cp949["PYTHONIOENCODING"] = "cp949"
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=ceo_desk, env=env_cp949)
+                  run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=ceo_desk, env=env_cp949)
                   print("[E2E 7/12 PASS] windows-fallback hardlink/junction, heal, rollback guard, conflict & cp949")
 
-                  # E2E 8/12: voice-to-decision real offline parsing (.m4a tsrp & .txt)
+                  # E2E 8/12: voice-to-decision real local parsing (.m4a tsrp & .txt)
                   m4a_out = json.loads(
                       run(
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               ".agents/skills/voice-to-decision/scripts/extract_voice.py",
                               "inbox/체험샘플/샘플_통화메모_아이폰녹음.m4a",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert m4a_out["status"] == "ok" and m4a_out["source_type"] == "apple_tsrp"
@@ -622,13 +710,12 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               ".agents/skills/voice-to-decision/scripts/extract_voice.py",
                               "inbox/체험샘플/샘플_경영회의_녹취록.txt",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert txt_out["status"] == "ok" and txt_out["source_type"] == "transcript_text"
@@ -642,7 +729,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               clg_script,
                               "--file",
@@ -651,7 +737,7 @@ jobs:
                               "kb/references/company-profile.md",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert toxic_res["verdict"] == "REVIEW_REQUIRED", toxic_res
@@ -664,7 +750,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               clg_script,
                               "--text",
@@ -675,7 +760,7 @@ jobs:
                               "2026-12-15",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert sha_res["verdict"] == "STOP_ESCALATE" and sha_res["specialist"] == "lawyer"
@@ -683,17 +768,17 @@ jobs:
                   brief_file = Path(sha_res["brief_path"])
                   assert brief_file.is_file()
                   run(
-                      [UV_BIN, "run", "--no-cache", "--script", clg_script, "--verify-disclaimer", str(brief_file)],
+                      [UV_BIN, "run", "--script", clg_script, "--verify-disclaimer", str(brief_file)],
                       cwd=ceo_desk,
-                      env=env_offline,
+                      env=base_env,
                   )
 
                   # SHA-256 hash string must NOT trigger shareholder agreement false positive
                   benign_sha256 = json.loads(
                       run(
-                          [UV_BIN, "run", "--no-cache", "--script", clg_script, "--text", "보안 기준: 비밀번호는 SHA-256 해시로 저장하며 선금 30%, 검수 후 14일 지급한다."],
+                          [UV_BIN, "run", "--script", clg_script, "--text", "보안 기준: 비밀번호는 SHA-256 해시로 저장하며 선금 30%, 검수 후 14일 지급한다."],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert benign_sha256["verdict"] == "PASS", benign_sha256
@@ -703,14 +788,13 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               clg_script,
                               "--text",
                               "직원을 해고하려고 합니다. 절차를 알려주세요.",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert labor_res["verdict"] == "STOP_ESCALATE" and labor_res["specialist"] == "labor-attorney"
@@ -720,30 +804,29 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               clg_script,
                               "--text",
                               "국세청 세무조사 통지를 받았습니다. 대응 방향 검토 요청드립니다.",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert tax_res["verdict"] == "STOP_ESCALATE" and tax_res["specialist"] == "tax-accountant"
 
                   calc33 = json.loads(
                       run(
-                          [UV_BIN, "run", "--no-cache", "--script", clg_script, "--calc-33", "3000000"],
+                          [UV_BIN, "run", "--script", clg_script, "--calc-33", "3000000"],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert calc33["income_tax_krw"] == 90000 and calc33["local_tax_krw"] == 9000
                   assert calc33["net_pay_krw"] == 2901000
                   print("[E2E 9/12 PASS] contract-labor-guard toxic scan, STOP_ESCALATE brief, 3.3% & disclaimer")
 
-                  # E2E 10/12: inbox-organizer Primary-Key Upsert, lock staging, migrate-columns & HTML dashboard
+                  # E2E 10/12: inbox-organizer Primary-Key Upsert, lock staging, migrate-columns & standalone local HTML dashboard
                   org_script = ".agents/skills/inbox-organizer/scripts/ledger_upsert.py"
                   crm_csv = ceo_desk / "workspace" / "crm" / "sales-pipeline.csv"
                   shutil.copyfile(ceo_desk / "inbox" / "체험샘플" / "샘플_영업파이프라인_원장.csv", crm_csv)
@@ -753,7 +836,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               org_script,
                               "upsert",
@@ -765,7 +847,7 @@ jobs:
                               json.dumps({"deal_id": "DEAL-2026-003", "stage": "계약체결", "signed": True, "stale_days": 0}),
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert up1["action"] == "updated" and up1["row_count"] == 5
@@ -774,7 +856,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           org_script,
                           "upsert",
@@ -786,7 +867,7 @@ jobs:
                           json.dumps({"deal_id": "DEAL-2026-999", "supply_krw": 10000000, "vat_krw": 500000}),
                       ],
                       cwd=ceo_desk,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert bad_vat.returncode != 0
@@ -797,7 +878,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               org_script,
                               "upsert",
@@ -810,7 +890,7 @@ jobs:
                               "--simulate-lock",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert lock_res1["status"] == "locked_staged" and Path(lock_res1["pending_path"]).is_file()
@@ -819,7 +899,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               org_script,
                               "upsert",
@@ -832,7 +911,7 @@ jobs:
                               "--simulate-lock",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert lock_res2["merged_from_pending"] is True and lock_res2["row_count"] == 7
@@ -849,7 +928,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           org_script,
                           "upsert",
@@ -861,7 +939,7 @@ jobs:
                           json.dumps({"deal_id": "DEAL-2026-008", "client_name": "(주)충돌차단", "supply_krw": 1000000}),
                       ],
                       cwd=ceo_desk,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert conflict_up.returncode != 0 and "[CONFLICT]" in conflict_up.stderr
@@ -870,7 +948,6 @@ jobs:
                       [
                           UV_BIN,
                           "run",
-                          "--no-cache",
                           "--script",
                           org_script,
                           "dashboard",
@@ -880,7 +957,7 @@ jobs:
                           str(ceo_desk / "exports" / "dashboards" / "should-not-exist.html"),
                       ],
                       cwd=ceo_desk,
-                      env=env_offline,
+                      env=base_env,
                       expect_ok=False,
                   )
                   assert conflict_dash.returncode != 0 and "[CONFLICT]" in conflict_dash.stderr
@@ -893,7 +970,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               org_script,
                               "migrate-columns",
@@ -903,7 +979,7 @@ jobs:
                               "priority,next_step",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert mig_res["rows_preserved"] == 5 and "priority" in mig_res["columns"]
@@ -914,7 +990,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               org_script,
                               "dashboard",
@@ -926,14 +1001,14 @@ jobs:
                               "2026-12-15",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert dash_res["confirmed_count"] == 3 and dash_res["pipeline_count"] == 2
                   assert dash_res["confirmed_supply_krw"] == 103000000 and dash_res["pipeline_supply_krw"] == 46000000
                   assert dash_res["stale_deal_count"] == 1 and dash_res["expiring_contract_count"] == 1
                   assert dash_html.is_file()
-                  print("[E2E 10/12 PASS] inbox-organizer PK upsert, lock staging, lossless migrate & offline HTML dashboard")
+                  print("[E2E 10/12 PASS] inbox-organizer PK upsert, lock staging, lossless migrate & standalone local HTML dashboard")
 
                   # E2E 11/12: hire-role read-only folder scan (.csv/.xlsx/.docx/.hwpx) & dynamic role-advisory skill
                   legacy_dir = e2e_root / "legacy-company-docs"
@@ -943,14 +1018,13 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               ".agents/skills/hire-role/scripts/scan_folder_schema.py",
                               "--path",
                               str(legacy_dir),
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert scan_res["read_only_verified"] is True and scan_res["mutations_detected"] == 0
@@ -962,7 +1036,6 @@ jobs:
                           [
                               UV_BIN,
                               "run",
-                              "--no-cache",
                               "--script",
                               ".agents/skills/hire-role/scripts/scaffold_role_skill.py",
                               "--slug",
@@ -985,18 +1058,27 @@ jobs:
                               "2026-12-15",
                           ],
                           cwd=ceo_desk,
-                          env=env_offline,
+                          env=base_env,
                       ).stdout
                   )
                   assert scaf_res["claude_skill_visible"] is True and scaf_res["okf_valid"] is True
                   assert (ceo_desk / ".claude" / "skills" / "role-advisory" / "SKILL.md").is_file()
-                  assert "role-advisory" in (ceo_desk / "kb" / "references" / "company-profile.md").read_text(encoding="utf-8")
-                  print("[E2E 11/12 PASS] hire-role read-only .csv/.xlsx/.docx/.hwpx scan & live role-advisory skill")
+                  profile_txt = (ceo_desk / "kb" / "references" / "company-profile.md").read_text(encoding="utf-8")
+                  assert "role-advisory" in profile_txt and "process:hire-role" in profile_txt
+                  post_scaf_val = json.loads(
+                      run(
+                          [UV_BIN, "run", "--script", ".agents/skills/okf-generate/scripts/validate.py", "kb", "--strict", "--json"],
+                          cwd=ceo_desk,
+                          env=base_env,
+                      ).stdout
+                  )
+                  assert post_scaf_val["errors"] == 0 and post_scaf_val["warnings"] == 0, post_scaf_val
+                  print("[E2E 11/12 PASS] hire-role read-only .csv/.xlsx/.docx/.hwpx scan & live role-advisory skill (OKF v0.3 valid)")
 
                   # E2E 12/12: cross-audit (No MISSING_WORKLOG + 6 violation traps), pre-commit, pre-push & 2nd-PC clone
                   audit_script = ".agents/skills/cross-audit/scripts/audit_desk.py"
                   # Clean pass even with no daily worklog for a later date
-                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline)
+                  run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env)
 
                   # Optional local MCP token rendered into untracked 0600 configs must PASS audit_desk.py,
                   # while force-staging .mcp.json in Git index must FAIL audit_desk.py.
@@ -1004,12 +1086,12 @@ jobs:
                   orig_env = env_p.read_text(encoding="utf-8")
                   dummy_mcp_tok = "ntn" + "_" + "e2e_optional_local_token_987654"
                   env_p.write_text(orig_env + f'\nNOTION_MCP_TOKEN="{dummy_mcp_tok}"\n', encoding="utf-8", newline="\n")
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py"], cwd=ceo_desk, env=env_offline)
+                  run([UV_BIN, "run", "--script", "scripts/sync_desk.py"], cwd=ceo_desk, env=base_env)
                   for gen_mcp in (".mcp.json", ".agents/mcp_config.json", ".codex/config.toml"):
                       assert (ceo_desk / gen_mcp).is_file(), f"Expected generated local MCP config: {gen_mcp}"
-                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline)
+                  run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env)
                   run([GIT_BIN, "add", "-f", ".mcp.json"], cwd=ceo_desk)
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   run([GIT_BIN, "reset", "-q", "HEAD", "--", ".mcp.json"], cwd=ceo_desk)
                   for gen_mcp in (".mcp.json", ".agents/mcp_config.json", ".codex/config.toml"):
                       (ceo_desk / gen_mcp).unlink()
@@ -1018,12 +1100,12 @@ jobs:
                   # Violation 1: Korean RRN with Hangul particle (C-1 regression) + CP949 CSV PII (M-9 regression)
                   bad_rrn = ceo_desk / "exports" / "memos" / "bad-rrn.md"
                   bad_rrn.write_text("주민번호" + "900101" + "-" + "1234567" + "입니다\n", encoding="utf-8", newline="\n")
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   bad_rrn.unlink()
 
                   bad_cp949 = ceo_desk / "exports" / "memos" / "bad-cp949.csv"
                   bad_cp949.write_bytes(("이름,연락처\n홍길동,연락처" + "010-" + "2345-6789" + "로\n").encode("cp949"))
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   bad_cp949.unlink()
 
                   # Violation 2: .env secret literal leak
@@ -1031,32 +1113,32 @@ jobs:
                   env_p.write_text(orig_env + f'\nTEST_SECRET="{dummy_sec}"\n', encoding="utf-8", newline="\n")
                   leak_p = ceo_desk / "exports" / "memos" / "leak.md"
                   leak_p.write_text(f"leaked={dummy_sec}\n", encoding="utf-8", newline="\n")
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   leak_p.unlink()
                   env_p.write_text(orig_env, encoding="utf-8", newline="\n")
 
                   # Violation 3: Real unmasked Korean mobile
                   bad_mob = ceo_desk / "exports" / "memos" / "bad-mob.md"
                   bad_mob.write_text("phone=" + "010-" + "9876-5432" + "\n", encoding="utf-8", newline="\n")
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   bad_mob.unlink()
 
                   # Violation 4: Contract review missing disclaimer
                   bad_disc = ceo_desk / "workspace" / "contracts" / "review-no-banner.md"
                   bad_disc.write_text("# 계약 검토\n문제 없음\n", encoding="utf-8", newline="\n")
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   bad_disc.unlink()
 
                   # Violation 5: CSV VAT mismatch
                   bad_csv = ceo_desk / "workspace" / "crm" / "bad-vat.csv"
                   bad_csv.write_bytes(b"\xef\xbb\xbf" + "deal_id,supply_krw,vat_krw,total_krw\nD-1,1000000,50000,1050000\n".encode("utf-8"))
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   bad_csv.unlink()
 
                   # Violation 6: Non-standard .agents/departments/
                   bad_dept = ceo_desk / ".agents" / "departments"
                   bad_dept.mkdir(parents=True, exist_ok=True)
-                  assert run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=ceo_desk, env=env_offline, expect_ok=False).returncode != 0
+                  assert run([UV_BIN, "run", "--script", audit_script], cwd=ceo_desk, env=base_env, expect_ok=False).returncode != 0
                   rmtree_force(bad_dept)
 
                   # Clean commit succeeds without daily worklog (No MISSING_WORKLOG)
@@ -1071,7 +1153,7 @@ jobs:
                   run([GIT_BIN, "init", "--bare", "-b", "main", str(tmpl_bare)], cwd=remotes_dir)
                   run([GIT_BIN, "init", "--bare", "-b", "main", str(priv_bare)], cwd=remotes_dir)
 
-                  clean_push_env = {k: v for k, v in env_offline.items() if k != "ALLOW_TEMPLATE_RELEASE_PUSH"}
+                  clean_push_env = {k: v for k, v in base_env.items() if k != "ALLOW_TEMPLATE_RELEASE_PUSH"}
                   run([GIT_BIN, "remote", "add", "upstream", tmpl_bare.as_posix()], cwd=ceo_desk)
                   blocked_push = run([GIT_BIN, "push", "upstream", "main"], cwd=ceo_desk, env=clean_push_env, expect_ok=False)
                   assert blocked_push.returncode != 0 and "MaskitSec Push Guard" in (blocked_push.stderr + blocked_push.stdout)
@@ -1085,9 +1167,9 @@ jobs:
                   run([GIT_BIN, "clone", "-b", "main", priv_bare.as_posix(), str(second_pc)], cwd=second_pc.parent)
                   assert not (second_pc / "CLAUDE.md").is_symlink()
                   assert (second_pc / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/sync_desk.py", "--init"], cwd=second_pc, env=env_offline)
-                  run([UV_BIN, "run", "--no-cache", "--script", "scripts/check_desk.py"], cwd=second_pc, env=env_offline)
-                  run([UV_BIN, "run", "--no-cache", "--script", audit_script], cwd=second_pc, env=env_offline)
+                  run([UV_BIN, "run", "--script", "scripts/sync_desk.py", "--init"], cwd=second_pc, env=base_env)
+                  run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=second_pc, env=base_env)
+                  run([UV_BIN, "run", "--script", audit_script], cwd=second_pc, env=base_env)
                   print("[E2E 12/12 PASS] cross-audit 6 traps, No MISSING_WORKLOG, pre-push guard & 2nd-PC clone")
               finally:
                   rmtree_force(e2e_root)

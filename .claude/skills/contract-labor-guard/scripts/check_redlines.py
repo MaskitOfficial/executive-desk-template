@@ -5,7 +5,7 @@
 # ///
 """Contract 10-Clause Toxic Scanner, Labor 3.3% Calculator & STOP_ESCALATE Brief Generator.
 
-100% stdlib, zero outbound network (contract-labor-guard, executive-desk-template v1.0.0).
+100% stdlib, zero outbound data exfiltration (contract-labor-guard, executive-desk-template v1.1.0).
 """
 
 from __future__ import annotations

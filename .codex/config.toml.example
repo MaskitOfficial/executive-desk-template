@@ -1,8 +1,8 @@
 # Optional STAGE 02 OpenAI Codex CLI MCP configuration template (.codex/config.toml.example)
-# executive-desk-template runs 100% locally with 0 external network calls by default.
+# executive-desk-template runs locally with 0 outbound data exfiltration by default.
 # Servers referencing ${ENV_VAR} placeholders are rendered into untracked `.codex/config.toml`
 # only when the corresponding variable is explicitly populated in local `.env`.
-# Run: uv run --no-cache --script scripts/sync_desk.py
+# Run: uv run --script scripts/sync_desk.py
 
 [mcp_servers.notion]
 url = "https://mcp.notion.com/mcp"

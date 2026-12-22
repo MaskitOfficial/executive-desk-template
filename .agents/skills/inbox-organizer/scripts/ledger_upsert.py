@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Lossless UTF-8 BOM CSV Primary-Key Upsert, Column Migration & Offline HTML Dashboard.
+"""Lossless UTF-8 BOM CSV Primary-Key Upsert, Column Migration & Standalone Local HTML Dashboard.
 
-100% stdlib, zero outbound network (inbox-organizer, executive-desk-template v1.0.0).
+100% stdlib, zero outbound data exfiltration (inbox-organizer, executive-desk-template v1.1.0).
 """
 
 from __future__ import annotations
@@ -863,7 +863,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
   <div class="wrap">
     <header class="header">
       <h1>경영진 영업 · 계약 파이프라인 대시보드</h1>
-      <p>원본 원장: {html.escape(csv_path.name)} · 기준일: {as_of_date.isoformat()} · 100% 오프라인 검산 완료 (확정 매출 ≠ 미서명 파이프라인 엄격 분리)</p>
+      <p>원본 원장: {html.escape(csv_path.name)} · 기준일: {as_of_date.isoformat()} · 외부 서버·CDN 전송 0% 로컬 검산 완료 (확정 매출 ≠ 미서명 파이프라인 엄격 분리)</p>
     </header>
 
     <section class="kpi-grid">
@@ -988,9 +988,9 @@ def main() -> int:
     p_mig.add_argument("--add-columns", required=True, help="Comma-separated new column names.")
     p_mig.add_argument("--simulate-lock", action="store_true", help="Simulate Windows Excel file lock -> .pending.csv.")
 
-    p_dash = sub.add_parser("dashboard", help="Verify CSV math and render 100%% offline HTML executive dashboard.")
+    p_dash = sub.add_parser("dashboard", help="Verify CSV math and render standalone local HTML executive dashboard (0%% external requests).")
     p_dash.add_argument("--csv", type=Path, required=True, help="Source ledger CSV path.")
-    p_dash.add_argument("--out", type=Path, required=True, help="Output single-file offline HTML path.")
+    p_dash.add_argument("--out", type=Path, required=True, help="Output single-file local HTML path.")
     p_dash.add_argument("--as-of", default=None, help="Reference ISO date YYYY-MM-DD for D-30 & stale checks.")
 
     args = parser.parse_args()

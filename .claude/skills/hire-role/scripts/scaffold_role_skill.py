@@ -5,7 +5,7 @@
 # ///
 """Scaffold a Standard Agent Skill (role-<slug>) and Sync OKF company-profile.md & log.md.
 
-100% stdlib, zero outbound network (hire-role, executive-desk-template v1.0.0).
+100% stdlib, zero outbound data exfiltration (hire-role, executive-desk-template v1.1.0).
 """
 
 from __future__ import annotations
@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -62,6 +63,93 @@ def detect_desk_root(cli_root: Path | None) -> Path:
     return cwd
 
 
+def resolve_uv_binary() -> str | None:
+    candidates: list[str] = []
+    found = shutil.which("uv")
+    if found:
+        candidates.append(found)
+    if os.name == "nt":
+        user_profile = os.environ.get("USERPROFILE", "")
+        for base in (Path(user_profile) / ".local" / "bin", Path(user_profile) / ".cargo" / "bin"):
+            for ext in (".exe", ".cmd", ".bat", ""):
+                cand = base / f"uv{ext}"
+                if cand.is_file():
+                    candidates.append(str(cand))
+    else:
+        for base in (
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path.home() / ".local" / "bin",
+            Path.home() / ".cargo" / "bin",
+        ):
+            cand = base / "uv"
+            if cand.is_file() and os.access(cand, os.X_OK):
+                candidates.append(str(cand))
+    for cand_str in candidates:
+        if "windowsapps" in cand_str.replace("\\", "/").lower():
+            try:
+                if Path(cand_str).stat().st_size == 0:
+                    continue
+            except OSError:
+                continue
+        return cand_str
+    return None
+
+
+def _refresh_frontmatter_timestamps(text: str, iso_date: str) -> str:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return text
+    close_idx = -1
+    for i in range(1, len(lines)):
+        if lines[i].strip() == "---":
+            close_idx = i
+            break
+    if close_idx == -1:
+        return text
+
+    rfc3339 = f"{iso_date}T00:00:00Z"
+    fm = lines[1:close_idx]
+    new_fm: list[str] = []
+    i = 0
+    n = len(fm)
+    while i < n:
+        ln = fm[i]
+        if re.match(r"^timestamp\s*:", ln):
+            new_fm.append(f'timestamp: "{rfc3339}"')
+            i += 1
+        elif re.match(r"^generated\s*:\s*\{.*\}\s*$", ln):
+            new_fm.append(f'generated: {{ by: "process:hire-role", at: "{rfc3339}" }}')
+            i += 1
+        elif re.match(r"^generated\s*:\s*$", ln):
+            new_fm.append(ln)
+            i += 1
+            seen_by = False
+            seen_at = False
+            while i < n and (fm[i].startswith(" ") or fm[i].startswith("\t")):
+                sub = fm[i]
+                indent = sub[: len(sub) - len(sub.lstrip(" \t"))]
+                if re.match(r"^\s+by\s*:", sub):
+                    new_fm.append(f'{indent}by: "process:hire-role"')
+                    seen_by = True
+                elif re.match(r"^\s+at\s*:", sub):
+                    new_fm.append(f'{indent}at: "{rfc3339}"')
+                    seen_at = True
+                else:
+                    new_fm.append(sub)
+                i += 1
+            if not seen_by:
+                new_fm.append('  by: "process:hire-role"')
+            if not seen_at:
+                new_fm.append(f'  at: "{rfc3339}"')
+        else:
+            new_fm.append(ln)
+            i += 1
+
+    rebuilt = ["---", *new_fm, "---", *lines[close_idx + 1 :]]
+    return "\n".join(rebuilt).rstrip("\n") + "\n"
+
+
 def sync_company_profile_roster(
     desk_root: Path,
     skill_name: str,
@@ -100,13 +188,7 @@ def sync_company_profile_roster(
             lines.append(new_row)
 
     updated_text = "\n".join(lines).rstrip("\n") + "\n"
-    updated_text = re.sub(
-        r'^timestamp:\s*".*"$',
-        f'timestamp: "{iso_date}T00:00:00Z"',
-        updated_text,
-        count=1,
-        flags=re.MULTILINE,
-    )
+    updated_text = _refresh_frontmatter_timestamps(updated_text, iso_date)
     profile_path.write_text(updated_text, encoding="utf-8", newline="\n")
     return True
 
@@ -303,21 +385,36 @@ def main() -> int:
     okf_valid: bool | None = None
     if profile_updated:
         log_updated = append_okf_log(desk_root, skill_name, clean_title, iso_date, explicit_date=(args.date is not None))
-        validator = desk_root / ".agents" / "skills" / "manage-okf-knowledge" / "scripts" / "validate_okf.py"
+        validator = desk_root / ".agents" / "skills" / "okf-generate" / "scripts" / "validate.py"
         if validator.is_file() and (desk_root / "kb").is_dir():
+            uv_bin = resolve_uv_binary()
+            if not uv_bin:
+                print("[FAIL] uv 실행 파일을 찾을 수 없어 OKF v0.3 검증(validate.py)을 수행할 수 없습니다.", file=sys.stderr)
+                return 1
+            run_env = dict(os.environ)
+            run_env["PYTHONDONTWRITEBYTECODE"] = "1"
             proc = subprocess.run(
-                [sys.executable, str(validator), str(desk_root / "kb")],
+                [uv_bin, "run", "--script", str(validator), str(desk_root / "kb"), "--strict", "--json"],
                 cwd=str(desk_root),
+                env=run_env,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
                 check=False,
             )
-            okf_valid = proc.returncode == 0 and "0 error(s), 0 warning(s)" in proc.stdout
+            try:
+                parsed = json.loads(proc.stdout)
+                okf_valid = (
+                    proc.returncode == 0
+                    and int(parsed.get("errors", 0)) == 0
+                    and int(parsed.get("warnings", 0)) == 0
+                )
+            except json.JSONDecodeError:
+                okf_valid = False
             if not okf_valid:
                 print(
-                    f"[FAIL] validate_okf.py kb 검증 실패:\n{proc.stdout}\n{proc.stderr}",
+                    f"[FAIL] validate.py kb --strict 검증 실패:\n{proc.stdout}\n{proc.stderr}",
                     file=sys.stderr,
                 )
                 return 1

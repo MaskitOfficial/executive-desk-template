@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Immutable Factory Spawner for Executive Agentic Workspace (executive-desk-template v1.0.0).
+"""Immutable Factory Spawner for Executive Agentic Workspace (executive-desk-template v1.1.0).
 
 Spawns a brand-new sibling executive workspace (`../<slug>-desk`) from the immutable
 `executive-desk-template` factory without modifying a single byte inside the template:
@@ -16,14 +16,14 @@ Spawns a brand-new sibling executive workspace (`../<slug>-desk`) from the immut
    - Blocks OS Temp / `.zip` preview paths with a clear Korean error showing the exact
      safe `--parent-dir` command.
    - Emits a loud `[WARN]` when spawning inside `Downloads` or Cloud-Sync folders while proceeding.
-2. Copies allowlisted runtime files and all 7 Active Desk skills (excluding `setup-desk`,
-   `provision_desk.py`, `LICENSE`, `.github/`, root `samples/`, and `00_3분만에_시작하는_법.html`).
-   Copies `samples/*` into `inbox/체험샘플/` when `--with-samples` is passed.
+2. Copies allowlisted runtime files (including `archive/{runs,logs}/.gitkeep`) and all 9 Active Desk skills
+   (excluding `setup-desk`, `provision_desk.py`, `LICENSE`, `.github/`, root `samples/`, and
+   `00_3분만에_시작하는_법.html`). Copies `samples/*` into `inbox/체험샘플/` when `--with-samples` is passed.
 3. Appends `.claude/skills` and `.claude/skills/` to `<slug>-desk/.gitignore` while keeping
    `.claude/settings.json` tracked, and initializes `inbox/`, `workspace/{contracts,crm,operations}/`,
-   and `exports/{briefs,dashboards,memos}/` `.gitkeep` structure.
+   `archive/{runs,logs}/`, and `exports/{briefs,dashboards,memos}/` `.gitkeep` structure.
 4. Stamps personalized `AGENTS.md`, `README.md`, and `00_빠른시작_가이드.html` (`0` remaining
-   `<PLACEHOLDER>` tokens) and seeds strict `OKF v0.1` `kb/` including
+   `<PLACEHOLDER>` tokens) and seeds strict `OKF v0.3` `kb/` including
    `kb/references/company-profile.md`.
 5. Supports BOTH Git Mode (`git init -b main` + initial commit + `sync_desk.py --init`) and
    Gitless Mode (`--gitless` or `git` absent -> `.desk/mode.json` + OS links + verification).
@@ -89,6 +89,8 @@ COPY_FILE_ALLOWLIST = (
     "inbox/.gitkeep",
     "workspace/.gitkeep",
     "exports/.gitkeep",
+    "archive/runs/.gitkeep",
+    "archive/logs/.gitkeep",
     "kb/index.md",
     "kb/decisions/index.md",
     "kb/references/index.md",
@@ -101,8 +103,13 @@ COPY_FILE_ALLOWLIST = (
 )
 
 CORE_OKF_SKILLS = (
-    "explore-okf-knowledge",
-    "manage-okf-knowledge",
+    "okf-consume",
+    "okf-generate",
+    "okf-garden",
+)
+
+CORE_HARNESS_SKILLS = (
+    "build-harness",
 )
 
 EXECUTIVE_DOMAIN_SKILLS = (
@@ -113,7 +120,7 @@ EXECUTIVE_DOMAIN_SKILLS = (
     "cross-audit",
 )
 
-ALL_ACTIVE_DESK_SKILLS = CORE_OKF_SKILLS + EXECUTIVE_DOMAIN_SKILLS
+ALL_ACTIVE_DESK_SKILLS = CORE_OKF_SKILLS + CORE_HARNESS_SKILLS + EXECUTIVE_DOMAIN_SKILLS
 
 SPAWNED_GITKEEP_DIRS = (
     "inbox",
@@ -193,10 +200,13 @@ def normalize_iso_date(raw_date: str | None) -> str:
 
 
 def run_cmd(cmd: list[str], cwd: Path) -> tuple[int, str, str]:
+    run_env = dict(os.environ)
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         proc = subprocess.run(
             cmd,
             cwd=str(cwd),
+            env=run_env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -206,6 +216,39 @@ def run_cmd(cmd: list[str], cwd: Path) -> tuple[int, str, str]:
         return proc.returncode, proc.stdout, proc.stderr
     except FileNotFoundError:
         return 127, "", f"Command not found: {cmd[0]}"
+
+
+def resolve_uv_binary() -> str | None:
+    candidates: list[str] = []
+    found = shutil.which("uv")
+    if found:
+        candidates.append(found)
+    if os.name == "nt":
+        user_profile = os.environ.get("USERPROFILE", "")
+        for base in (Path(user_profile) / ".local" / "bin", Path(user_profile) / ".cargo" / "bin"):
+            for ext in (".exe", ".cmd", ".bat", ""):
+                cand = base / f"uv{ext}"
+                if cand.is_file():
+                    candidates.append(str(cand))
+    else:
+        for base in (
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path.home() / ".local" / "bin",
+            Path.home() / ".cargo" / "bin",
+        ):
+            cand = base / "uv"
+            if cand.is_file() and os.access(cand, os.X_OK):
+                candidates.append(str(cand))
+    for cand_str in candidates:
+        if "windowsapps" in cand_str.replace("\\", "/").lower():
+            try:
+                if Path(cand_str).stat().st_size == 0:
+                    continue
+            except OSError:
+                continue
+        return cand_str
+    return None
 
 
 def resolve_git_binary(cwd: Path) -> str | None:
@@ -426,7 +469,7 @@ def stamp_seed_or_fallback(
 FALLBACK_AGENTS_TEMPLATE = """# AGENTS.md — `<DESK_SLUG>` Executive Chief of Staff Charter
 
 이 워크스페이스는 **<OWNER_NAME>**의 개인 경영 AI 비서실(`<DESK_SLUG>`)입니다.
-외부 서버 통신 `0%` 순수 로컬 원칙, 결론 3줄 우선 + 4요소 의사결정 브리프, `kb/references/company-profile.md` 협상 레드라인 및 법무/노무 안전선을 준수합니다.
+데이터 외부 전송 `0%` (`R-E1`) 로컬 원칙, 결론 3줄 우선 + 4요소 의사결정 브리프, `kb/references/company-profile.md` 협상 레드라인 및 법무/노무 안전선을 준수합니다.
 
 | 항목 | 설정 값 |
 | :--- | :--- |
@@ -495,11 +538,13 @@ def seed_okf_kb(
     clean_summary_sentence = clean_summary if clean_summary.endswith((".", "!", "?")) else f"{clean_summary}."
 
     skill_descriptions = {
-        "explore-okf-knowledge": "OKF v0.1 경영 기억장부(`kb/`) 탐색 · 검색",
-        "manage-okf-knowledge": "OKF v0.1 문서 생성 · 색인/로그 동기화 · 무결성 검증",
+        "okf-consume": "OKF v0.3 경영 기억장부(`kb/`) 읽기 · 신뢰 등급/최신성 조회(`scan.py`)",
+        "okf-generate": "OKF v0.3 문서 생성 · 개정 · 색인/로그 동기화 · 엄격 검증(`validate.py`)",
+        "okf-garden": "OKF v0.3 지식함 건강 감사(`audit_okf.py`) · 역링크 추적 · `archive/` 정리(`move_okf.py`)",
+        "build-harness": "형제 실행 워크스페이스(`../<slug>`) Tri-Agent 하네스 구축 · 검증(`verify_harness.py`)",
         "voice-to-decision": "통화·회의 녹음(`.m4a tsrp` / `.txt`) → 의사결정 ADR · 실행 지시문",
         "contract-labor-guard": "계약 10대 독소조항 · 노무 3.3% 점검 · 고위험 `STOP_ESCALATE` 전문가 브리프",
-        "inbox-organizer": "`inbox/` 분류 · UTF-8 BOM CSV Primary-Key Upsert · 오프라인 HTML 대시보드",
+        "inbox-organizer": "`inbox/` 분류 · UTF-8 BOM CSV Primary-Key Upsert · 단일 로컬 HTML 대시보드",
         "hire-role": "기존 폴더 읽기 전용 스캔 · 4요소 업무매뉴얼 기반 `role-*` 표준 스킬 채용",
         "cross-audit": "결정론 보안/수식/면책배너 감사 + 빌트인 읽기 전용 서브에이전트 교차 검증",
     }
@@ -572,6 +617,9 @@ def seed_okf_kb(
             f"description: {yaml_quote(tracking_desc)}",
             f"tags: [{yaml_quote('tracking')}, {yaml_quote('onboarding')}, {yaml_quote(track_slug)}]",
             f"timestamp: {yaml_quote(f'{iso_date}T00:00:00Z')}",
+            "generated:",
+            '  by: "process:provision-desk"',
+            f"  at: {yaml_quote(f'{iso_date}T00:00:00Z')}",
             "---",
             "",
             f"# {iso_date} Work Tracking",
@@ -585,7 +633,7 @@ def seed_okf_kb(
             "",
             "- `inbox/`(또는 `inbox/체험샘플/`)에 검토할 계약서·통화 녹음·영업 원장을 배치하고 첫 번째 경영 브리프를 생성합니다.",
             "- 계약·노무·세무 사전 점검 결과는 항상 `⚠️ [AI 사전 점검 고지]` 배너와 레드라인 기준을 대조해 확인합니다.",
-            "- 주요 의사결정은 `kb/decisions/`에 ADR 형식으로 누적하고 `validate_okf.py kb` 정합성을 유지합니다.",
+            "- 주요 의사결정은 `kb/decisions/`에 ADR 형식으로 누적하고 `validate.py kb --strict` 정합성을 유지합니다.",
             "",
         ]
     )
@@ -600,6 +648,9 @@ def seed_okf_kb(
             f"description: {yaml_quote(clean_summary_sentence)}",
             f"tags: [{yaml_quote('track')}, {yaml_quote(track_slug)}]",
             f"timestamp: {yaml_quote(f'{iso_date}T00:00:00Z')}",
+            "generated:",
+            '  by: "process:provision-desk"',
+            f"  at: {yaml_quote(f'{iso_date}T00:00:00Z')}",
             "---",
             "",
             f"# {clean_title}",
@@ -616,7 +667,7 @@ def seed_okf_kb(
             "",
             "- **수치 · 원장 검산**: `[원본 행 수 == 집계 행 수]`, `[확정 계약액 ≠ 미서명 파이프라인 분리]`, `[공급가 × 10% == 부가세]` 통과.",
             "- **법무 · 노무 · 개보법 안전선**: 불필요 개인정보 사전 열 삭제(`Drop`), 면책 배너 필수, 고위험 Red-Line 감지 시 즉시 `STOP_ESCALATE` 후 `exports/briefs/` 전문가 브리프 작성.",
-            "- **지식함 정합성**: 문서 갱신 후 `validate_okf.py kb` (`0 error(s), 0 warning(s)`) 확인.",
+            "- **지식함 정합성**: 문서 갱신 후 `validate.py kb --strict` (`0 error(s), 0 warning(s)`) 확인.",
             "",
         ]
     )
@@ -678,16 +729,20 @@ def seed_okf_kb(
     )
     (decisions_dir / "index.md").write_text(decisions_index_doc, encoding="utf-8", newline="\n")
 
-    # 9. kb/index.md (Root index with okf_version: "0.1")
+    # 9. kb/index.md (Root index with okf_version: "0.3" & SPEC §8.1 title/description)
+    root_index_title = f"{desk_slug} Executive Knowledge Base"
+    root_index_desc = f"{clean_owner}의 개인 경영 AI 비서실({desk_slug}) OKF v0.3 경영 기억장부 (회사 프로필 · 협상 레드라인 · 의사결정 · 트랙)."
     root_index_doc = "\n".join(
         [
             "---",
-            'okf_version: "0.1"',
+            'okf_version: "0.3"',
+            f"title: {yaml_quote(root_index_title)}",
+            f"description: {yaml_quote(root_index_desc)}",
             "---",
             "",
             f"# {desk_slug} Executive Knowledge Base Index",
             "",
-            f"{clean_owner}의 개인 경영 AI 비서실(`{desk_slug}`) `OKF v0.1` 경영 기억장부 루트 목차입니다.",
+            f"{clean_owner}의 개인 경영 AI 비서실(`{desk_slug}`) `OKF v0.3` 경영 기억장부 루트 목차입니다.",
             "",
             "## Knowledge Directories",
             "",
@@ -710,7 +765,7 @@ def seed_okf_kb(
             f"- **Creation**: Created [{profile_title_link}](references/company-profile.md) capturing company overview, negotiation redlines, and active skill roster.",
             f"- **Creation**: Created [{clean_title_link}](tracks/{track_slug}/overview.md) and [{clean_title_link} Index](tracks/{track_slug}/index.md) for the initial executive track.",
             f"- **Creation**: Created [{iso_date} Work Tracking](tracking/{tracking_filename}) capturing the initial `{desk_slug}` setup.",
-            "- **Creation**: Initialized `OKF v0.1` executive knowledge bundle ([Work Tracking Index](tracking/index.md), [Tracks Index](tracks/index.md), [Decisions Index](decisions/index.md), [References Index](references/index.md)).",
+            "- **Creation**: Initialized `OKF v0.3` executive knowledge bundle ([Work Tracking Index](tracking/index.md), [Tracks Index](tracks/index.md), [Decisions Index](decisions/index.md), [References Index](references/index.md)).",
             "",
         ]
     )
@@ -825,7 +880,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Immutable Factory Spawner for Executive Agentic Workspace "
-            "(executive-desk-template v1.0.0 — spawns sibling ../<slug>-desk atomically)."
+            "(executive-desk-template v1.1.0 — spawns sibling ../<slug>-desk atomically)."
         )
     )
     parser.add_argument("--slug", required=True, help="Target desk folder slug (auto-appends -desk if omitted).")
@@ -930,7 +985,7 @@ def main() -> int:
             f"[FAIL] OS 임시 폴더 또는 .zip 압축 미리보기 경로({parent_dir}) 안에는 비서실을 생성할 수 없습니다.\n"
             f"       임시 폴더가 정리되면 작업 파일이 영구 유실됩니다.\n"
             f"       아래처럼 안전한 영구 로컬 경로(--parent-dir)를 지정해 다시 실행하세요:\n"
-            f'       UV_OFFLINE=1 uv run --no-cache --script scripts/provision_desk.py --slug {desk_slug} --owner "{owner}" '
+            f'       uv run --script scripts/provision_desk.py --slug {desk_slug} --owner "{owner}" '
             f'--company "{company}" --parent-dir "{safe_parent_hint}"',
             file=sys.stderr,
         )
@@ -988,9 +1043,9 @@ def main() -> int:
         for rel_file in COPY_FILE_ALLOWLIST:
             copy_clean_file(template_root / rel_file, staging_dir / rel_file, rel_file)
 
-        # Copy Active Desk skills (all 7 asserted once setup-desk exists in Turn B / v1.0.0)
+        # Copy Active Desk skills (all 9 asserted in v1.1.0: 3 OKF v0.3 + build-harness + 5 domain skills)
         installed_skills: list[str] = []
-        for skill_name in CORE_OKF_SKILLS:
+        for skill_name in CORE_OKF_SKILLS + CORE_HARNESS_SKILLS:
             copy_clean_dir(template_root, staging_dir, f".agents/skills/{skill_name}")
             installed_skills.append(skill_name)
         for skill_name in EXECUTIVE_DOMAIN_SKILLS:
@@ -1001,7 +1056,7 @@ def main() -> int:
             elif strict_v1_bundle:
                 raise FileNotFoundError(f"필수 경영 참모 스킬이 누락되었습니다: {skill_rel}")
             else:
-                print(f"[WARN] 아직 생성되지 않은 스킬을 건너뛰었습니다 (Turn B 예정): {skill_rel}")
+                print(f"[WARN] 아직 생성되지 않은 스킬을 건너뛰었습니다: {skill_rel}")
 
         # Optional synthetic samples
         copied_samples: list[str] = []
@@ -1059,7 +1114,7 @@ def main() -> int:
         # Write CLAUDE.md ("@AGENTS.md\n")
         (staging_dir / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8", newline="\n")
 
-        # Seed strict OKF v0.1 kb/
+        # Seed strict OKF v0.3 kb/
         seed_okf_kb(
             target=staging_dir,
             seeds_dir=seeds_dir,
@@ -1076,20 +1131,39 @@ def main() -> int:
             installed_skills=installed_skills,
         )
 
-        # Validate OKF kb/ BEFORE promoting staging directory
+        # Validate OKF v0.3 kb/ BEFORE promoting staging directory
+        uv_bin = resolve_uv_binary()
+        if not uv_bin:
+            raise RuntimeError("uv 실행 파일을 찾을 수 없어 OKF v0.3 검증(validate.py)을 수행할 수 없습니다.")
         okf_rc, okf_out, okf_err = run_cmd(
             [
-                sys.executable,
-                str(staging_dir / ".agents" / "skills" / "manage-okf-knowledge" / "scripts" / "validate_okf.py"),
+                uv_bin,
+                "run",
+                "--script",
+                str(staging_dir / ".agents" / "skills" / "okf-generate" / "scripts" / "validate.py"),
                 "kb",
+                "--strict",
+                "--json",
             ],
             staging_dir,
         )
-        if okf_out.strip():
-            print(okf_out.strip())
-        if okf_rc != 0 or "0 error(s), 0 warning(s)" not in okf_out:
+        try:
+            okf_parsed = json.loads(okf_out)
+        except json.JSONDecodeError as exc:
             raise RuntimeError(
-                f"validate_okf.py kb 검증 실패 (exit {okf_rc}): {(okf_err or okf_out).strip()}"
+                f"validate.py kb --strict --json 출력 파싱 실패 (exit {okf_rc}): {(okf_err or okf_out).strip()}"
+            ) from exc
+        okf_errors = int(okf_parsed.get("errors", 0))
+        okf_warnings = int(okf_parsed.get("warnings", 0))
+        okf_info = int(okf_parsed.get("info", 0))
+        print(
+            f"[OKF v0.3] {okf_parsed.get('files_checked', 0)} files checked: "
+            f"{okf_errors} errors, {okf_warnings} warnings, {okf_info} info"
+        )
+        if okf_rc != 0 or okf_errors != 0 or okf_warnings != 0:
+            raise RuntimeError(
+                f"validate.py kb --strict 검증 실패 (exit {okf_rc}, errors={okf_errors}, warnings={okf_warnings}): "
+                f"{(okf_err or okf_out).strip()}"
             )
 
         # Initialize Git Mode OR Gitless Mode inside staging directory

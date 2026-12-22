@@ -4,6 +4,9 @@ title: <PROFILE_TITLE_YAML>
 description: <PROFILE_DESC_YAML>
 tags: ["reference", "company-profile", "redlines", "skill-roster"]
 timestamp: "<ISO_DATE>T00:00:00Z"
+generated:
+  by: "process:provision-desk"
+  at: "<ISO_DATE>T00:00:00Z"
 desk_slug: "<DESK_SLUG>"
 owner: <OWNER_NAME_YAML>
 company_overview: <COMPANY_OVERVIEW_YAML>

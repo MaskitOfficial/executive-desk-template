@@ -5,7 +5,7 @@
 # ///
 """100% Read-Only Folder Schema Scanner (.csv / .xlsx / .docx / .hwpx) for hire-role.
 
-100% stdlib, zero outbound network (hire-role, executive-desk-template v1.0.0).
+100% stdlib, zero outbound data exfiltration (hire-role, executive-desk-template v1.1.0).
 Captures (rel_path, size, mtime_ns) before and after scanning and asserts 0 mutations.
 Extracts headers and structural metadata only (redacting PII patterns and enforcing
 zip-bomb limits).

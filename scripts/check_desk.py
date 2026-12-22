@@ -3,19 +3,19 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Cross-Platform Executive Desk Verifier (executive-desk-template v1.0.0).
+"""Cross-Platform Executive Desk Verifier (executive-desk-template v1.1.0).
 
 Enforces Hard Architectural Invariants (R-E1 ~ R-E8) across Factory Mode,
 Active Desk Git Mode, Active Desk Gitless Mode, and Pure-Agent Fallback:
 
-1. Lightweight Runtimes (R-E5 — NO node/pnpm check, CLT-safe macOS & Store Python safe).
+1. Lightweight Runtimes (R-E5 — NO node/pnpm check, uv standard runtime, CLT-safe macOS).
 2. Parent & Path Trap Detection (R-E3 — double-ZIP, Temp/.zip, Downloads, Cloud-Sync).
 3. Standard Harness Guard & Tri-Agent Linking (R-E2, R-E4, Pure-Agent Fallback aware).
-4. Zero-Outbound-Network Static Audit (R-E1 — Python AST + subprocess/exec/eval + shell + HTML/CSS/JS/SVG).
+4. No Outbound Data Exfiltration Static Audit (R-E1 — Python AST + subprocess/exec/eval + shell + HTML/CSS/JS/SVG).
 5. .claude/settings.json MaskitSec Dual Lock (recursive globs, MCP configs, shell guards).
 6. POSIX LF Git Hooks & core.hooksPath verification.
 7. MaskitSec Secret, API Token, Korean RRN & Mobile PII Scan (UTF-8 / UTF-16 / CP949 / Latin-1).
-8. Strict OKF v0.1 Validation (validate_okf.py kb: 0 error(s), 0 warning(s)).
+8. Strict OKF v0.3 Validation (validate.py kb --strict: 0 error(s), 0 warning(s)).
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ FORBIDDEN_PY_MODULES = {
     "urllib3",
     "http.client",
     "http.server",
+    "http.cookiejar",
     "socket",
     "socketserver",
     "ssl",
@@ -187,17 +188,14 @@ SELF_PATTERN_FILES = {
 RUNTIME_HINTS = {
     "windows": {
         "uv": 'powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"',
-        "python": "winget install --id Python.Python.3.12 -e --source winget (또는 uv 1줄 설치 권장)",
         "git": "winget install --id Git.Git -e --source winget",
     },
     "darwin": {
         "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh (또는 brew install uv)",
-        "python": "brew install python@3.12 (또는 uv 1줄 설치 권장)",
         "git": "xcode-select --install (또는 brew install git)",
     },
     "posix": {
         "uv": "curl -LsSf https://astral.sh/uv/install.sh | sh",
-        "python": "패키지 관리자(apt/dnf/brew)로 Python 3.11+ 설치",
         "git": "패키지 관리자(apt/dnf/brew)로 git 설치",
     },
 }
@@ -262,11 +260,19 @@ def is_ignored_mirror_path(rel_parts: tuple[str, ...]) -> bool:
     return False
 
 
-def run_cmd(cmd: list[str], cwd: Path | None = None, timeout: int = 15) -> tuple[int, str, str]:
+def run_cmd(
+    cmd: list[str],
+    cwd: Path | None = None,
+    timeout: int = 15,
+    env: dict[str, str] | None = None,
+) -> tuple[int, str, str]:
+    run_env = dict(os.environ if env is None else env)
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         proc = subprocess.run(
             cmd,
             cwd=str(cwd) if cwd else None,
+            env=run_env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -389,45 +395,6 @@ def run_git_bytes(args: list[str], cwd: Path, timeout: int = 15) -> tuple[int, b
     return run_cmd_bytes([git_bin, *args], cwd=cwd, timeout=timeout)
 
 
-def detect_python311() -> dict[str, Any]:
-    # 1. Always accept the currently running interpreter if >= 3.11 (a 0-byte stub cannot run this script!)
-    if sys.version_info >= (3, 11) and sys.executable:
-        ver = f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
-        return {"installed": True, "path": sys.executable, "version": ver}
-
-    # 2. Windows Python launcher `py -3`
-    if os.name == "nt":
-        py_launcher = resolve_binary("py")
-        if py_launcher:
-            rc, out, _ = run_cmd(
-                [py_launcher, "-3", "-I", "-c", "import sys; print(sys.executable); print(sys.version.split()[0])"],
-                timeout=10,
-            )
-            lines = [ln.strip() for ln in out.splitlines() if ln.strip()]
-            if rc == 0 and len(lines) >= 2:
-                parts = lines[1].split(".")
-                if len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
-                    if (int(parts[0]), int(parts[1])) >= (3, 11):
-                        return {"installed": True, "path": lines[0], "version": f"Python {lines[1]}"}
-
-    # 3. Direct python3 / python search (skipping 0-byte WindowsApps stubs & macOS CLT stubs)
-    for name in ("python3", "python"):
-        cand = resolve_binary(name)
-        if not cand:
-            continue
-        rc, out, _ = run_cmd(
-            [cand, "-I", "-c", "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}')"],
-            timeout=10,
-        )
-        ver_str = out.strip().splitlines()[0] if out.strip() else ""
-        parts = ver_str.split(".")
-        if rc == 0 and len(parts) >= 2 and parts[0].isdigit() and parts[1].isdigit():
-            if (int(parts[0]), int(parts[1])) >= (3, 11):
-                return {"installed": True, "path": cand, "version": f"Python {ver_str}"}
-
-    return {"installed": False, "path": None, "version": None}
-
-
 def check_runtimes(effective_os: str, gitless_allowed: bool) -> dict[str, Any]:
     hints = RUNTIME_HINTS.get(effective_os, RUNTIME_HINTS["posix"])
     binaries: dict[str, Any] = {}
@@ -445,15 +412,8 @@ def check_runtimes(effective_os: str, gitless_allowed: bool) -> dict[str, Any]:
     else:
         binaries["uv"] = {"installed": False, "version": None, "install_hint": hints["uv"]}
 
-    py_info = detect_python311()
-    if not py_info["installed"]:
-        py_info["install_hint"] = hints["python"]
-    binaries["python311"] = py_info
-
-    if not binaries["uv"]["installed"] and not binaries["python311"]["installed"]:
-        missing_fail.append(f"uv 또는 Python 3.11+ 필요: {hints['uv']}")
-    elif not binaries["uv"]["installed"]:
-        warnings.append(f"uv 미설치 (Python 3.11+ stdlib 폴백 동작 중 · 권장 설치: {hints['uv']})")
+    if not binaries["uv"]["installed"]:
+        missing_fail.append(f"uv 미설치 (OKF v0.3 및 표준 스크립트 실행 필수 · 1줄 설치: {hints['uv']})")
 
     git_bin = resolve_git_binary()
     git_ok = False
@@ -606,7 +566,7 @@ def check_skills_parity_factory(desk_root: Path) -> list[str]:
         issues.append(".claude/skills/ must be a physical mirror directory in Factory Mode, not a symlink/junction.")
         return issues
     if not dst_root.is_dir():
-        issues.append(".claude/skills/ directory is missing (`UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py` 실행 필요).")
+        issues.append(".claude/skills/ directory is missing (`uv run --script scripts/sync_desk.py` 실행 필요).")
         return issues
 
     src_files, src_links = collect_skill_files(src_root)
@@ -882,15 +842,15 @@ def check_tri_agent_linking(desk_root: Path) -> dict[str, Any]:
             if raw_c != b"@AGENTS.md\n" and (not agents_md.is_file() or raw_c != agents_md.read_bytes()):
                 issues.append("CLAUDE.md must equal '@AGENTS.md\\n' or AGENTS.md under pure_agent_fallback.")
         warnings.append(
-            "Pure-Agent Fallback 물리 복사 상태로 동작 중입니다. 이제 Python 실행이 가능하므로 "
-            "`UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py --init`을 1회 실행해 OS 네이티브 라이브 링크로 업그레이드하세요."
+            "Pure-Agent Fallback 물리 복사 상태로 동작 중입니다. 이제 uv 실행이 가능하므로 "
+            "`uv run --script scripts/sync_desk.py --init`을 1회 실행해 OS 네이티브 라이브 링크로 업그레이드하세요."
         )
     else:
         if not skills_linked:
             if claude_skills.exists():
                 issues.append(".claude/skills must be an OS-native symlink or NTFS Junction, not duplicated regular files.")
             else:
-                issues.append(".claude/skills link is missing (`UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py` 실행 필요).")
+                issues.append(".claude/skills link is missing (`uv run --script scripts/sync_desk.py` 실행 필요).")
         else:
             if os.name == "nt" and persisted_strategy == "windows-fallback" and not is_junction(claude_skills):
                 issues.append(".claude/skills must be an NTFS Junction under windows-fallback strategy.")
@@ -912,7 +872,7 @@ def check_tri_agent_linking(desk_root: Path) -> dict[str, Any]:
             except OSError as exc:
                 issues.append(f"CLAUDE.md symlink is broken: {exc}")
         elif not claude_md.exists():
-            issues.append("CLAUDE.md is missing (`UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py` 실행 필요).")
+            issues.append("CLAUDE.md is missing (`uv run --script scripts/sync_desk.py` 실행 필요).")
         else:
             try:
                 if not claude_md.is_file() or not os.path.samefile(agents_md, claude_md):
@@ -987,6 +947,14 @@ def _matches_forbidden_module(mod_name: str) -> bool:
     return False
 
 
+def _is_allowed_urllib_parse(kind: str, base: str, alias_name: str = "") -> bool:
+    if kind == "import":
+        return base == "urllib.parse"
+    if kind == "import_from":
+        return base == "urllib.parse" or (base == "urllib" and alias_name == "parse")
+    return False
+
+
 def _iter_ast_string_constants(node: ast.AST) -> list[str]:
     found: list[str] = []
     for sub in ast.walk(node):
@@ -1008,19 +976,34 @@ def audit_python_source_network(rel_posix: str, source: str) -> list[str]:
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
-                if _matches_forbidden_module(alias.name):
+                if _matches_forbidden_module(alias.name) and not _is_allowed_urllib_parse("import", alias.name):
                     issues.append(f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: import {alias.name}")
         elif isinstance(node, ast.ImportFrom):
             base = node.module or ""
-            if base and _matches_forbidden_module(base):
+            if base == "urllib.parse":
+                pass
+            elif base == "urllib":
+                for alias in node.names:
+                    if not _is_allowed_urllib_parse("import_from", base, alias.name):
+                        issues.append(
+                            f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import {alias.name}"
+                        )
+            elif base and _matches_forbidden_module(base):
                 issues.append(f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import ...")
             else:
                 for alias in node.names:
                     combined = f"{base}.{alias.name}" if base else alias.name
-                    if _matches_forbidden_module(combined):
+                    if _matches_forbidden_module(combined) and not _is_allowed_urllib_parse("import_from", base, alias.name):
                         issues.append(
                             f"R-E1 forbidden network import in {rel_posix}:{node.lineno}: from {base} import {alias.name}"
                         )
+        elif isinstance(node, ast.Attribute):
+            if node.attr == "urlopen":
+                issues.append(f"R-E1 forbidden network call attribute in {rel_posix}:{node.lineno}: .urlopen")
+            elif isinstance(node.value, ast.Name) and node.value.id == "urllib" and node.attr in {"request", "error", "response"}:
+                issues.append(
+                    f"R-E1 forbidden urllib submodule access in {rel_posix}:{node.lineno}: urllib.{node.attr}"
+                )
         elif isinstance(node, ast.Call):
             fn = node.func
             fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
@@ -1344,7 +1327,7 @@ def check_git_hooks(desk_root: Path, effective_os: str, gitless_allowed: bool) -
             resolved_hp = Path(hp_val) if Path(hp_val).is_absolute() else (desk_root / hp_val)
             if resolved_hp.resolve() != (git_dir / "hooks").resolve():
                 issues.append(
-                    f"Custom core.hooksPath ({hp_val}) overrides .git/hooks; run `UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py`."
+                    f"Custom core.hooksPath ({hp_val}) overrides .git/hooks; run `uv run --script scripts/sync_desk.py`."
                 )
 
     required_installed = FACTORY_INSTALLED_HOOKS if factory else ACTIVE_DESK_INSTALLED_HOOKS
@@ -1544,13 +1527,27 @@ def check_maskitsec_full(desk_root: Path) -> dict[str, Any]:
 
 def check_okf_bundle(desk_root: Path) -> dict[str, Any]:
     kb_dir = desk_root / "kb"
-    validator = desk_root / ".agents" / "skills" / "manage-okf-knowledge" / "scripts" / "validate_okf.py"
+    validator = desk_root / ".agents" / "skills" / "okf-generate" / "scripts" / "validate.py"
     if not kb_dir.is_dir():
-        return {"status": "FAIL", "errors": 1, "warnings": 0, "detail": "kb/ directory is missing."}
+        return {"status": "FAIL", "errors": 1, "warnings": 0, "info": 0, "detail": "kb/ directory is missing."}
     if not validator.is_file():
-        return {"status": "FAIL", "errors": 1, "warnings": 0, "detail": "validate_okf.py is missing."}
+        return {"status": "FAIL", "errors": 1, "warnings": 0, "info": 0, "detail": "okf-generate/scripts/validate.py is missing."}
 
-    rc, out, err = run_cmd([sys.executable, str(validator), str(kb_dir), "--json"], cwd=desk_root, timeout=20)
+    uv_bin = resolve_binary("uv")
+    if not uv_bin:
+        return {
+            "status": "FAIL",
+            "errors": 1,
+            "warnings": 0,
+            "info": 0,
+            "detail": "uv binary is required to run OKF v0.3 validate.py.",
+        }
+
+    rc, out, err = run_cmd(
+        [uv_bin, "run", "--script", str(validator), str(kb_dir), "--strict", "--json"],
+        cwd=desk_root,
+        timeout=60,
+    )
     try:
         parsed = json.loads(out)
     except json.JSONDecodeError:
@@ -1558,18 +1555,21 @@ def check_okf_bundle(desk_root: Path) -> dict[str, Any]:
             "status": "FAIL",
             "errors": 1,
             "warnings": 0,
-            "detail": (err or out or f"validate_okf.py exited with {rc}").strip(),
+            "info": 0,
+            "detail": (err or out or f"validate.py exited with {rc}").strip(),
         }
 
     errors = int(parsed.get("errors", 0))
     warnings = int(parsed.get("warnings", 0))
+    info = int(parsed.get("info", 0))
     findings = parsed.get("findings", [])
     return {
         "status": "PASS" if (rc == 0 and errors == 0 and warnings == 0) else "FAIL",
         "errors": errors,
         "warnings": warnings,
+        "info": info,
         "findings": findings,
-        "detail": f"OKF validation: {errors} error(s), {warnings} warning(s)",
+        "detail": f"OKF v0.3 validation: {errors} error(s), {warnings} warning(s), {info} info",
     }
 
 
@@ -1762,14 +1762,19 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
     if factory and any(p.startswith(".agents/skills/") or p.startswith(".claude/skills/") for p in all_staged):
         parity_issues = check_skills_parity_factory(desk_root)
         for p_issue in parity_issues:
-            issues.append(f"{p_issue} (run `UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py` and stage both directories)")
+            issues.append(f"{p_issue} (run `uv run --script scripts/sync_desk.py` and stage both directories)")
 
     if any(p.startswith("kb/") for p in all_staged):
         okf_r = check_okf_bundle(desk_root)
         if okf_r["status"] != "PASS":
-            issues.append(f"OKF validation failed ({okf_r['detail']})")
+            issues.append(f"OKF v0.3 validation failed ({okf_r['detail']})")
             for finding in okf_r.get("findings", []):
-                issues.append(f"  - [{finding.get('severity', '').upper()}] {finding.get('path')}: {finding.get('message')}")
+                lvl = str(finding.get("level", "")).lower()
+                if lvl == "info":
+                    continue
+                issues.append(
+                    f"  - [{lvl.upper()} {finding.get('code', '')}] {finding.get('path')}: {finding.get('message')}"
+                )
 
     return {
         "mode": "pre-commit",
@@ -1880,9 +1885,12 @@ def print_full_report(report: dict[str, Any]) -> None:
         print(f"    - [FAIL] {issue}")
 
     okf = report["okf_bundle"]
-    print(f"[9] OKF v0.1 Bundle (kb/)        : {okf['status']} ({okf['detail']})")
+    print(f"[9] OKF v0.3 Bundle (kb/)        : {okf['status']} ({okf['detail']})")
     for finding in okf.get("findings", []):
-        print(f"    - [{finding.get('severity', '').upper()}] {finding.get('path')}: {finding.get('message')}")
+        lvl = str(finding.get("level", "")).lower()
+        if lvl == "info":
+            continue
+        print(f"    - [{lvl.upper()} {finding.get('code', '')}] {finding.get('path')}: {finding.get('message')}")
 
     print("------------------------------------------------------------")
     print(f"OVERALL RESULT                   : {'PASS (Exit Code 0)' if report['overall_pass'] else 'FAIL (Exit Code 1)'}")

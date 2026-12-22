@@ -1,6 +1,6 @@
 ---
 name: cross-audit
-description: "Run 2-Stage independent Cross-Audit on the executive desk: Stage 1 executes deterministic scripts/audit_desk.py (harness, zero-outbound-network, deep secret/RRN/mobile PII scan, legal disclaimer banner check, CSV 10% VAT math & PK audit, and OKF v0.1 validation — never blocking on daily worklogs); Stage 2 delegates read-only semantic audit against kb/references/company-profile.md to the host tool's built-in read-only subagent."
+description: "Run 2-Stage independent Cross-Audit on the executive desk: Stage 1 executes deterministic scripts/audit_desk.py (harness, R-E1 no-outbound-exfiltration AST/web/shell audit, deep secret/RRN/mobile PII scan, legal disclaimer banner check, CSV 10% VAT math & PK audit, and OKF v0.3 strict validation — never blocking on daily worklogs); Stage 2 delegates read-only semantic audit against kb/references/company-profile.md to the host tool's built-in read-only subagent."
 ---
 
 # Cross-Audit — 2단계 독립 교차 감사 (결정론 검증 + 읽기 전용 서브에이전트 의미 감사)
@@ -13,20 +13,20 @@ description: "Run 2-Stage independent Cross-Audit on the executive desk: Stage 1
 
 ## Stage 1. 결정론적 전수 감사 (`scripts/audit_desk.py`)
 
-아래 명령으로 6대 결정론 검사를 먼저 실행합니다 (`UV_OFFLINE=1` 순수 표준 라이브러리):
+아래 명령으로 6대 결정론 검사를 먼저 실행합니다:
 
 ```bash
-UV_OFFLINE=1 uv run --no-cache --script .agents/skills/cross-audit/scripts/audit_desk.py
+uv run --script .agents/skills/cross-audit/scripts/audit_desk.py
 ```
 *(샘플 CSV까지 함께 검증하려면 `--check-samples`, Gitless 모드에서는 자동 감지 또는 `--allow-gitless`, JSON 출력은 `--json`)*
 
 ### 6대 결정론 감사 항목
 1. **하네스 · OS 링크 · 훅 · 보안 설정 (`check_desk.py`)**: `.agents/departments/` · `GEMINI.md` · `scripts/desk.py` 차단, `SKILL.md` frontmatter 검증, `.claude/settings.json` Dual Lock.
-2. **외부 서버 통신 `0%` (`R-E1`)**: 전 `.py` 파일 AST 네트워크 모듈 스캔 및 전 `.html` 파일 외부 CDN/스크립트/`fetch`/`XMLHttpRequest`/`sendBeacon` 차단.
+2. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`)**: 전 `.py` 파일 AST 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests` 등 차단 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외) 및 전 `.html`/`.css`/`.js` 파일 외부 CDN/스크립트/`fetch`/`XMLHttpRequest`/`sendBeacon` 차단.
 3. **심층 개인정보 · 시크릿 스캔**: `.md`·`.csv`·`.json`·`.html`·`.txt` 전수 검사 — `.env` 비밀값 유출, API 토큰 패턴, 주민등록번호, 비마스킹 실 휴대전화 번호(`010-0000-XXXX` 합성 번호만 허용).
 4. **법무·노무 면책 배너 (`⚠️ [AI 사전 점검 고지]`) 누락 검사**: `workspace/contracts/`, `exports/briefs/`(`ax-transition-brief` 제외), 계약·노무 검토 `exports/memos/` 문서 전수 확인.
 5. **재무 · 영업 원장 CSV 수식 감사**: `supply_krw`/`vat_krw` 포함 원장의 중복 PK `0`건, `[공급가 × 10% == 부가세]` 및 `[공급가 + 부가세 == 합계]` 오차 `0원` 확인.
-6. **`OKF v0.1` 지식함 검증 (`validate_okf.py kb`)**: `0 error(s), 0 warning(s)`.
+6. **`OKF v0.3` 지식함 엄격 검증 (`validate.py kb --strict`)**: `0 errors, 0 warnings` (`info`는 비차단).
 
 ---
 

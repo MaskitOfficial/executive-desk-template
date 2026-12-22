@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Synchronize Executive Agentic Workspace (executive-desk-template v1.0.0).
+"""Synchronize Executive Agentic Workspace (executive-desk-template v1.1.0).
 
-Dual-mode, cross-platform (Windows 10/11 + macOS + Linux), 100% stdlib & offline synchronizer:
+Dual-mode, cross-platform (Windows 10/11 + macOS + Linux), 100% stdlib & no-exfiltration synchronizer:
 - Factory Mode: physical mirror .agents/skills/ -> .claude/skills/ (0 symlinks), verifies CLAUDE.md.
 - Active Desk Mode (Git & Gitless): safely migrates any untracked skills from a real .claude/skills/
   dir into .agents/skills/ before creating OS-native links/junctions & hardlinks + 3-Way Auto-Heal,
@@ -715,7 +715,7 @@ def sync_active_claude_md(desk_root: Path, strategy: str) -> tuple[bool, str]:
             conflict_msg = (
                 "[CONFLICT] AGENTS.md와 CLAUDE.md가 서로 다르게 수정되어 자동 병합을 중단했습니다.\n"
                 "           두 파일의 변경 사항을 AGENTS.md 하나로 합친 뒤 CLAUDE.md를 삭제하고\n"
-                "           `UV_OFFLINE=1 uv run --no-cache --script scripts/sync_desk.py`를 실행하세요."
+                "           `uv run --script scripts/sync_desk.py`를 실행하세요."
             )
 
             if claude_text.strip() in {"", "@AGENTS.md"} or claude_text == agents_text:
@@ -1044,7 +1044,7 @@ def run_factory_mode(desk_root: Path, args: argparse.Namespace) -> int:
             "[INFO] 현재 폴더는 executive-desk-template(불변 템플릿 팩토리)입니다.\n"
             "       원본 템플릿을 보호하기 위해 .env 생성과 origin 해제를 건너뜁니다.\n"
             "       개인 비서실을 생성하려면 에이전트에서 \"안녕\"을 입력하거나\n"
-            "       `UV_OFFLINE=1 uv run --no-cache --script scripts/provision_desk.py`를 실행하세요."
+            "       `uv run --script scripts/provision_desk.py`를 실행하세요."
         )
 
     claude_ok, claude_msg = verify_claude_md_factory(desk_root)

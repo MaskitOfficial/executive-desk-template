@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Offline Local Voice & Transcript Extractor (voice-to-decision, executive-desk-template v1.0.0).
+"""Local Voice & Transcript Extractor (voice-to-decision, executive-desk-template v1.1.0).
 
-100% stdlib, zero outbound network:
+100% stdlib, zero outbound data exfiltration:
 - Parses Apple Voice Memos `.m4a` ISO BMFF container boxes (`ftyp`, `moov`, `udta`,
   `trak`, `mdia`, `minf`, `stbl`, `meta` [4-byte FullBox skip], 32-bit & 64-bit largesize,
   O(1)-RAM `f.seek()` skip over `mdat`) to extract the `tsrp` UTF-8 JSON transcript atom.

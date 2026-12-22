@@ -28,7 +28,7 @@ description: "Pre-screen B2B service/supply/NDA contracts against company negoti
 
 ### ① 계약서 / 노무 텍스트 사전 점검 및 전문가 브리프 자동 생성
 ```bash
-UV_OFFLINE=1 uv run --no-cache --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
+uv run --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
   --file "inbox/체험샘플/샘플_용역계약서_독소조항포함.md" \
   --profile "kb/references/company-profile.md" \
   --brief-dir "exports/briefs" \
@@ -40,14 +40,14 @@ UV_OFFLINE=1 uv run --no-cache --script .agents/skills/contract-labor-guard/scri
 
 ### ② 프리랜서 3.3% 원천징수 정확 검산 (원단위 절사)
 ```bash
-UV_OFFLINE=1 uv run --no-cache --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
+uv run --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
   --calc-33 3000000
 ```
 - 소득세 `3.0%`(10원 미만 절사) + 지방소득세 `0.3%`(소득세의 10%, 10원 미만 절사) = 원천징수 합계 및 실지급액, 근로자성 오분류 체크리스트 반환
 
 ### ③ 산출물 면책 배너 누락 검증
 ```bash
-UV_OFFLINE=1 uv run --no-cache --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
+uv run --script .agents/skills/contract-labor-guard/scripts/check_redlines.py \
   --verify-disclaimer "exports/briefs/YYYY-MM-DD-brief-to-lawyer.md"
 ```
 

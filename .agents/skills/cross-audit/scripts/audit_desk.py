@@ -3,9 +3,9 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Deterministic 6-Check Cross-Audit Runner (cross-audit, executive-desk-template v1.0.0).
+"""Deterministic 6-Check Cross-Audit Runner (cross-audit, executive-desk-template v1.1.0).
 
-100% stdlib, zero outbound network. Explicitly NEVER checks or fails on MISSING_WORKLOG.
+100% stdlib, zero outbound data exfiltration (R-E1). Explicitly NEVER checks or fails on MISSING_WORKLOG.
 Hardened against Hangul-particle PII bypass, non-UTF-8 (CP949/UTF-16) exports, CSV formula
 injection, expanded R-E1 Python/shell/web vectors, and legal/labor disclaimer omissions.
 """
@@ -46,6 +46,7 @@ FORBIDDEN_PY_MODULES = {
     "urllib3",
     "http.client",
     "http.server",
+    "http.cookiejar",
     "socket",
     "socketserver",
     "ssl",
@@ -246,11 +247,47 @@ def detect_desk_root(cli_root: Path | None) -> Path:
     return cwd
 
 
+def resolve_uv_binary() -> str | None:
+    candidates: list[str] = []
+    found = shutil.which("uv")
+    if found:
+        candidates.append(found)
+    if os.name == "nt":
+        user_profile = os.environ.get("USERPROFILE", "")
+        for base in (Path(user_profile) / ".local" / "bin", Path(user_profile) / ".cargo" / "bin"):
+            for ext in (".exe", ".cmd", ".bat", ""):
+                cand = base / f"uv{ext}"
+                if cand.is_file():
+                    candidates.append(str(cand))
+    else:
+        for base in (
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path.home() / ".local" / "bin",
+            Path.home() / ".cargo" / "bin",
+        ):
+            cand = base / "uv"
+            if cand.is_file() and os.access(cand, os.X_OK):
+                candidates.append(str(cand))
+    for cand_str in candidates:
+        if "windowsapps" in cand_str.replace("\\", "/").lower():
+            try:
+                if Path(cand_str).stat().st_size == 0:
+                    continue
+            except OSError:
+                continue
+        return cand_str
+    return None
+
+
 def run_cmd(cmd: list[str], cwd: Path, timeout: int = 30) -> tuple[int, str, str]:
+    run_env = dict(os.environ)
+    run_env["PYTHONDONTWRITEBYTECODE"] = "1"
     try:
         proc = subprocess.run(
             cmd,
             cwd=str(cwd),
+            env=run_env,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -356,6 +393,14 @@ def _matches_forbidden_mod(mod: str) -> bool:
     return any(mod == fb or mod.startswith(f"{fb}.") for fb in FORBIDDEN_PY_MODULES)
 
 
+def _is_allowed_urllib_parse(kind: str, base: str, alias_name: str = "") -> bool:
+    if kind == "import":
+        return base == "urllib.parse"
+    if kind == "import_from":
+        return base == "urllib.parse" or (base == "urllib" and alias_name == "parse")
+    return False
+
+
 def _iter_ast_strings(node: ast.AST) -> list[str]:
     return [sub.value for sub in ast.walk(node) if isinstance(sub, ast.Constant) and isinstance(sub.value, str)]
 
@@ -397,17 +442,28 @@ def check_2_zero_network(desk_root: Path) -> dict[str, Any]:
                 for node in ast.walk(tree):
                     if isinstance(node, ast.Import):
                         for a in node.names:
-                            if _matches_forbidden_mod(a.name):
+                            if _matches_forbidden_mod(a.name) and not _is_allowed_urllib_parse("import", a.name):
                                 issues.append(f"{rel}:{node.lineno}: forbidden network import ({a.name}).")
                     elif isinstance(node, ast.ImportFrom):
                         base = node.module or ""
-                        if base and _matches_forbidden_mod(base):
+                        if base == "urllib.parse":
+                            pass
+                        elif base == "urllib":
+                            for a in node.names:
+                                if not _is_allowed_urllib_parse("import_from", base, a.name):
+                                    issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base} import {a.name}).")
+                        elif base and _matches_forbidden_mod(base):
                             issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base}).")
                         else:
                             for a in node.names:
                                 full = f"{base}.{a.name}" if base else a.name
-                                if _matches_forbidden_mod(full):
+                                if _matches_forbidden_mod(full) and not _is_allowed_urllib_parse("import_from", base, a.name):
                                     issues.append(f"{rel}:{node.lineno}: forbidden network import (from {base} import {a.name}).")
+                    elif isinstance(node, ast.Attribute):
+                        if node.attr == "urlopen":
+                            issues.append(f"{rel}:{node.lineno}: R-E1 forbidden network call attribute: .urlopen")
+                        elif isinstance(node.value, ast.Name) and node.value.id == "urllib" and node.attr in {"request", "error", "response"}:
+                            issues.append(f"{rel}:{node.lineno}: R-E1 forbidden urllib submodule access: urllib.{node.attr}")
                     elif isinstance(node, ast.Call):
                         fn = node.func
                         fn_name = fn.id if isinstance(fn, ast.Name) else (fn.attr if isinstance(fn, ast.Attribute) else "")
@@ -742,25 +798,35 @@ def check_5_financial_csvs(desk_root: Path, check_samples: bool) -> dict[str, An
 
 
 def check_6_okf_bundle(desk_root: Path) -> dict[str, Any]:
-    validator = desk_root / ".agents" / "skills" / "manage-okf-knowledge" / "scripts" / "validate_okf.py"
+    validator = desk_root / ".agents" / "skills" / "okf-generate" / "scripts" / "validate.py"
     kb_dir = desk_root / "kb"
     if not validator.is_file() or not kb_dir.is_dir():
-        return {"status": "FAIL", "issues": ["validate_okf.py or kb/ directory is missing."]}
-    rc, out, err = run_cmd([sys.executable, str(validator), str(kb_dir), "--json"], desk_root)
+        return {"status": "FAIL", "issues": ["okf-generate/scripts/validate.py or kb/ directory is missing."]}
+    uv_bin = resolve_uv_binary()
+    if not uv_bin:
+        return {"status": "FAIL", "issues": ["uv binary is required to run OKF v0.3 validate.py."]}
+    rc, out, err = run_cmd(
+        [uv_bin, "run", "--script", str(validator), str(kb_dir), "--strict", "--json"],
+        desk_root,
+        timeout=60,
+    )
     try:
         parsed = json.loads(out)
     except json.JSONDecodeError:
-        return {"status": "FAIL", "issues": [f"validate_okf.py error (exit {rc}): {(err or out).strip()}"]}
+        return {"status": "FAIL", "issues": [f"validate.py error (exit {rc}): {(err or out).strip()}"]}
     errors = int(parsed.get("errors", 0))
     warnings = int(parsed.get("warnings", 0))
+    info = int(parsed.get("info", 0))
     issues = [
-        f"[{f.get('severity', '').upper()}] {f.get('path')}: {f.get('message')}"
+        f"[{str(f.get('level', '')).upper()} {f.get('code', '')}] {f.get('path')}: {f.get('message')}"
         for f in parsed.get("findings", [])
+        if str(f.get("level", "")).lower() != "info"
     ]
     return {
         "status": "PASS" if (rc == 0 and errors == 0 and warnings == 0) else "FAIL",
         "errors": errors,
         "warnings": warnings,
+        "info": info,
         "issues": issues,
     }
 
@@ -817,7 +883,7 @@ def main() -> int:
             ("3. Deep PII & Secret Scan", c3),
             ("4. Legal/Labor Disclaimer Check", c4),
             ("5. Financial CSV Ledger Math", c5),
-            ("6. OKF v0.1 Bundle Validation", c6),
+            ("6. OKF v0.3 Bundle Validation", c6),
         ]
         for label, res in labels:
             print(f"  [{res['status']}] {label}")

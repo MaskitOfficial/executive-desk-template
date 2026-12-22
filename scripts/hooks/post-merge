@@ -59,45 +59,9 @@ find_uv() {
   return 1
 }
 
-find_python311() {
-  os_name=$(uname -s 2>/dev/null || printf '')
-  for cand in \
-    "$(command -v python3 2>/dev/null || true)" \
-    "/opt/homebrew/bin/python3" \
-    "/usr/local/bin/python3" \
-    "$(command -v python 2>/dev/null || true)"
-  do
-    [ -n "$cand" ] || continue
-    if [ "$os_name" = "Darwin" ] && [ "$cand" = "/usr/bin/python3" ]; then
-      if ! xcode-select -p >/dev/null 2>&1; then
-        continue
-      fi
-    fi
-    if [ -s "$cand" ] && { [ -x "$cand" ] || [ -f "$cand" ]; }; then
-      if "$cand" -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
-        printf '%s\n' "$cand"
-        return 0
-      fi
-    fi
-  done
-  return 1
-}
-
 run_py_script() {
   if UV_BIN=$(find_uv); then
-    UV_OFFLINE=1 "$UV_BIN" run --no-cache --script "$@"
-    return $?
-  fi
-
-  if command -v py >/dev/null 2>&1; then
-    if py -3 -I -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
-      py -3 -I "$@"
-      return $?
-    fi
-  fi
-
-  if PY_BIN=$(find_python311); then
-    "$PY_BIN" -I "$@"
+    PYTHONDONTWRITEBYTECODE=1 "$UV_BIN" run --script "$@"
     return $?
   fi
 

@@ -1,10 +1,12 @@
 ---
-okf_version: "0.1"
+okf_version: "0.3"
+title: "Executive Desk Knowledge Base"
+description: "OKF v0.3 executive knowledge bundle (company profile, negotiation redlines, tracks, and decisions)."
 ---
 
 # Executive Desk Knowledge Base Index
 
-경영진 개인 AI 비서실(`executive-desk-template`)의 `OKF v0.1` 경영 기억장부 루트 목차입니다. 첫 인사(`"안녕"` / `setup-desk`)로 생성되는 형제 비서실(`../<slug>-desk`)에 회사 프로필·협상 레드라인·의사결정·주력 현안 트랙이 구조화되어 누적됩니다.
+경영진 개인 AI 비서실(`executive-desk-template`)의 `OKF v0.3` 경영 기억장부 루트 목차입니다. 첫 인사(`"안녕"` / `setup-desk`)로 생성되는 형제 비서실(`../<slug>-desk`)에 회사 프로필·협상 레드라인·의사결정·주력 현안 트랙이 구조화되어 누적됩니다.
 
 ## Knowledge Directories
 
