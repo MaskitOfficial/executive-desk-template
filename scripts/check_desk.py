@@ -2173,6 +2173,109 @@ def check_okf_bundle(desk_root: Path) -> dict[str, Any]:
     }
 
 
+def check_okf_staged_loss(desk_root: Path) -> dict[str, Any]:
+    kb_dir = desk_root / "kb"
+    if not kb_dir.is_dir():
+        return {
+            "status": "PASS",
+            "skipped": True,
+            "evidence_violations": [],
+            "detail": "skipped (kb/ directory missing)",
+        }
+    if is_gitless_desk(desk_root) or not (desk_root / ".git").exists():
+        return {
+            "status": "PASS",
+            "skipped": True,
+            "evidence_violations": [],
+            "detail": "skipped (Gitless mode)",
+        }
+    git_bin = resolve_git_binary()
+    if not git_bin:
+        return {
+            "status": "PASS",
+            "skipped": True,
+            "evidence_violations": [],
+            "detail": "skipped (git binary unavailable)",
+        }
+    rc_head, _, _ = run_git_cmd(["rev-parse", "--verify", "HEAD^{commit}"], cwd=desk_root)
+    if rc_head != 0:
+        return {
+            "status": "PASS",
+            "skipped": True,
+            "evidence_violations": [],
+            "detail": "skipped (unborn HEAD)",
+        }
+
+    audit_script = desk_root / ".agents" / "skills" / "okf-garden" / "scripts" / "audit_okf.py"
+    if not audit_script.is_file():
+        return {
+            "status": "FAIL",
+            "skipped": False,
+            "evidence_violations": [],
+            "detail": "okf-garden/scripts/audit_okf.py is missing.",
+        }
+    uv_bin = resolve_binary("uv")
+    if not uv_bin:
+        return {
+            "status": "FAIL",
+            "skipped": False,
+            "evidence_violations": [],
+            "detail": "uv binary is required to run OKF Rewrite Loss-Check (audit_okf.py).",
+        }
+
+    cmd_env = dict(os.environ)
+    git_parent = str(Path(git_bin).parent)
+    cur_path = cmd_env.get("PATH", "")
+    path_parts = cur_path.split(os.pathsep) if cur_path else []
+    if git_parent and git_parent not in path_parts:
+        cmd_env["PATH"] = git_parent + (os.pathsep + cur_path if cur_path else "")
+
+    rc, out, err = run_cmd(
+        [
+            uv_bin,
+            "run",
+            "--script",
+            str(audit_script),
+            str(kb_dir),
+            "--loss-check",
+            "--staged",
+            "--fail-on-evidence-only",
+            "--json",
+        ],
+        cwd=desk_root,
+        timeout=60,
+        env=cmd_env,
+    )
+    try:
+        parsed = json.loads(out)
+    except json.JSONDecodeError:
+        return {
+            "status": "FAIL",
+            "skipped": False,
+            "evidence_violations": [],
+            "detail": (err or out or f"audit_okf.py exited with {rc}").strip(),
+        }
+
+    violations = parsed.get("evidence_violations", [])
+    if not isinstance(violations, list):
+        violations = []
+    reports = parsed.get("reports", [])
+    checked_cnt = len(reports) if isinstance(reports, list) else 0
+    if rc == 0 and not violations:
+        return {
+            "status": "PASS",
+            "skipped": False,
+            "evidence_violations": [],
+            "detail": f"OKF Rewrite Loss-Check passed ({checked_cnt} concept(s) checked)",
+        }
+    return {
+        "status": "FAIL",
+        "skipped": False,
+        "evidence_violations": violations,
+        "detail": f"OKF Rewrite Loss-Check blocked commit ({len(violations)} evidence violation(s), exit {rc})",
+    }
+
+
 def check_factory_assets(desk_root: Path) -> dict[str, Any]:
     if not is_factory_mode(desk_root):
         return {"status": "PASS", "mode": "active-desk", "issues": []}
@@ -2391,6 +2494,16 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
                     continue
                 issues.append(
                     f"  - [{lvl.upper()} {finding.get('code', '')}] {finding.get('path')}: {finding.get('message')}"
+                )
+        loss_r = check_okf_staged_loss(desk_root)
+        if loss_r["status"] != "PASS":
+            issues.append(loss_r["detail"])
+            for viol in loss_r.get("evidence_violations", []):
+                issues.append(
+                    f"  - [EVIDENCE BLOCKED] {viol.get('path')} ({viol.get('status')}, "
+                    f"-{viol.get('deleted_body_lines', 0)}L / -{viol.get('deleted_body_bytes', 0)}B, "
+                    f"shingle={viol.get('union_shingle_conservation')}, "
+                    f"lost_anchors={viol.get('unaccounted_anchor_count')}): {viol.get('reason')}"
                 )
 
     return {

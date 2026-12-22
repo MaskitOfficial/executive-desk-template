@@ -27,6 +27,10 @@
    - 비표준 `.agents/departments/` 디렉토리, Antigravity 중복 로드를 유발하는 `GEMINI.md`, 거대 모놀리식 `scripts/desk.py`를 절대 생성하지 않습니다(`check_desk.py` 및 `pre-commit`에서 감지 시 즉시 차단).
    - 모든 직무 전문성과 동적 채용 직무(`role-*`)는 국제 표준 `Agent Skills` (`.agents/skills/<skill-name>/SKILL.md`, `name == 폴더명` 및 `description` 필수)로만 작성합니다.
    - 코어 지식함(`kb/`)은 공식 **`OKF v0.3` 3종 스킬**(`okf-consume`, `okf-generate`, `okf-garden` — `validate.py kb --strict`)로 관리하며, 완료된 일회성 작업물과 오래된 로그는 Layer 2 아카이브(`archive/runs/`, `archive/logs/`)로 분리 보관합니다.
+   - **무손실 큐레이션 (`Gate K1`: Evidence vs. Synthesis 분리 · 선분리 후압축 · Rewrite Loss-Check)**:
+     - `evidence`(녹취·원본 증거·`kb/tracking/**`)는 제자리 요약·압축을 금지하며(`pre-commit`에서 `audit_okf.py kb --loss-check --staged --fail-on-evidence-only`로 자동 차단), `synthesis` 허브(`overview.md`)만 **선분리 후압축(Extract-Before-Compress)** 원칙에 따라 미아카이브 원문을 하위 문서나 `archive/`로 먼저 분리한 뒤 최신 진실로 제자리 개정합니다.
+     - Gitless 워크스페이스에서는 덮어쓰기·정리 전에 `move_okf.py snapshot`으로 사전 스냅샷(`.desk/backups/`)을 저장하고, 실질적 개정 후 `audit_okf.py kb --loss-check`(`--base HEAD` 또는 `--snapshot`)로 원문·수치·링크 무손실을 검증합니다.
+     - 비개발자 경영진에게는 내부 분류 용어를 노출하지 않고 **안전 기본값 `분리 보관(Extract)`**으로 자동 분류한 뒤, 삭제·정리가 필요할 때만 **3줄 평이 한국어 예/아니오(Yes/No)** 확인을 받습니다.
    - Factory Mode(`executive-desk-template`, 총 10종 스킬)는 Windows 비관리자 `.zip` · `git clone` 1턴 기동을 위해 **심볼릭 링크 `0`건**(`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` 물리 미러)을 유지하며, 생성된 `../<slug>-desk`(활성 9종 스킬)는 OS 네이티브 링크(macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink)로 자동 전환됩니다.
 
 3. **비개발자 경량 런타임 (`R-E5`)**:
