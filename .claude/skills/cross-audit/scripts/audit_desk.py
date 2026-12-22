@@ -8,6 +8,9 @@
 100% stdlib, zero outbound data exfiltration (R-E1). Explicitly NEVER checks or fails on MISSING_WORKLOG.
 Hardened against Hangul-particle PII bypass, non-UTF-8 (CP949/UTF-16) exports, CSV formula
 injection, expanded R-E1 Python/shell/web vectors, and legal/labor disclaimer omissions.
+Note: R-E1 is a defense-in-depth static guardrail for non-developer executive desks (not an OS/VM runtime sandbox);
+deliberate adversarial evasion (e.g., _ctypes, combined short flags like -Ic/-lc, runtime string assembly via
+"".join/f-strings, or command strings stored in variables) is accepted residual risk under this model.
 """
 
 from __future__ import annotations
@@ -183,19 +186,19 @@ SUBPROCESS_NET_RE = re.compile(
 )
 
 SHELL_NET_RE = re.compile(
-    r"(?:^|[\s;|&`(])(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?(?=$|[\s;|&)`])"
-    r"|\bNet\.WebClient\b"
-    r"|\b(?:python3?|py)\b(?:\.exe)?[^\n]*\s-c(?:\s|$)"
-    r"|\bnode(?:\.exe)?[^\n]*\s-(?:e|p)\b"
-    r"|\b(?:perl|ruby)(?:\.exe)?[^\n]*\s-e\b"
-    r"|\bpip3?(?:\.exe)?\s+install\b"
-    r"|\bnpm(?:\.cmd|\.exe)?\s+(?:i|install|ci|exec)\b"
-    r"|\bpnpm(?:\.cmd|\.exe)?\s+(?:i|install|add|dlx)\b"
-    r"|\byarn(?:\.cmd|\.exe)?\s+(?:install|add|dlx)\b"
-    r"|\buv(?:\.exe)?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"
-    r"""|(?:(?:\buv(?:\.exe)?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
-    r"|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="
-    r"|/dev/tcp/",
+    r"""(?:^|[\s;|&`(/\\"'])(?:curl|wget|nc|ncat|netcat|scp|sftp|rsync|ssh|ftp|uvx|npx|bunx|pipx|certutil|bitsadmin|Invoke-WebRequest|Invoke-RestMethod|Start-BitsTransfer|irm|iwr)(?:\.exe|\.cmd|\.bat)?['"]?(?=$|[\s;|&)`])"""
+    r"""|\bNet\.WebClient\b"""
+    r"""|(?:^|[\s;|&`(/\\"'])(?:python(?:3(?:\.\d+)?)?|py)(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s-c(?:\s|$)"""
+    r"""|(?:^|[\s;|&`(/\\"'])node(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s(?:-(?:e|p)|--(?:eval|print))(?:\s|=|$)"""
+    r"""|(?:^|[\s;|&`(/\\"'])(?:perl|ruby)(?:\.exe)?['"]?(?=\s)[^|;&\n]*\s-[eE](?:\s|$)"""
+    r"""|(?:^|[\s;|&`(/\\"'])pip3?(?:\.exe)?['"]?\s+install\b"""
+    r"""|(?:^|[\s;|&`(/\\"'])npm(?:\.cmd|\.exe)?['"]?\s+(?:i|install|ci|exec)\b"""
+    r"""|(?:^|[\s;|&`(/\\"'])pnpm(?:\.cmd|\.exe)?['"]?\s+(?:i|install|add|dlx)\b"""
+    r"""|(?:^|[\s;|&`(/\\"'])yarn(?:\.cmd|\.exe)?['"]?\s+(?:install|add|dlx)\b"""
+    r"""|(?:^|[\s;|&`(/\\"'])uv(?:\.exe)?['"]?\s+(?:pip\s+install|tool\s+(?:run|install)|add|sync)\b"""
+    r"""|(?:(?:(?:^|[\s;|&`(/\\"'])uv(?:\.exe)?['"]?|["']?\$\{?[A-Za-z_][A-Za-z0-9_]*\}?["']?)\s+run\b[^|;&\n]*(?:--with\b|--index(?:-url)?\b|--default-index\b|--extra-index-url\b|--find-links\b|(?:^|\s)-(?:w|i|f)\S*))"""
+    r"""|\bUV_(?:INDEX_URL|DEFAULT_INDEX|EXTRA_INDEX_URL|FIND_LINKS|INDEX)\s*="""
+    r"""|/dev/tcp/""",
     re.IGNORECASE,
 )
 

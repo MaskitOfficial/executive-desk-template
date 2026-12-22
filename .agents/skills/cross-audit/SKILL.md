@@ -22,7 +22,7 @@ uv run --script .agents/skills/cross-audit/scripts/audit_desk.py
 
 ### 6대 결정론 감사 항목
 1. **하네스 · OS 링크 · 훅 · 보안 설정 (`check_desk.py`)**: `.agents/departments/` · `GEMINI.md` · `scripts/desk.py` 차단, `SKILL.md` frontmatter 검증, `.claude/settings.json` Dual Lock.
-2. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`)**: 전 `.py` 파일 AST 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests` 등 차단 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외) 및 전 `.html`/`.css`/`.js` 파일 외부 CDN/스크립트/`fetch`/`XMLHttpRequest`/`sendBeacon` 차단.
+2. **데이터 외부 전송 `0%` (`No Outbound Data Exfiltration`, `R-E1`)**: 전 `.py` 파일 AST 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests` 등 차단 — 순수 URL 문자열 파싱 `urllib.parse`만 정확 예외) 및 전 `.html`/`.css`/`.js`/셸 스크립트 외부 CDN·네트워크 명령·`fetch`/`XMLHttpRequest`/`sendBeacon` 차단. *(위협 모델 범위: R-E1은 비개발자 경영진 비서실의 심층 방어용 정적 가드레일이며 OS/VM 런타임 샌드박스가 아닙니다. `_ctypes`, 결합 단축 플래그 `-Ic`/`-lc`, `"".join`/f-string 런타임 문자열 조립, 변수 저장 명령어 등 의도적 적대적 난독화 우회는 본 정적 모델의 수용된 잔여 리스크입니다.)*
 3. **심층 개인정보 · 시크릿 스캔**: `.md`·`.csv`·`.json`·`.html`·`.txt` 전수 검사 — `.env` 비밀값 유출, API 토큰 패턴, 주민등록번호, 비마스킹 실 휴대전화 번호(`010-0000-XXXX` 합성 번호만 허용).
 4. **법무·노무 면책 배너 (`⚠️ [AI 사전 점검 고지]`) 누락 검사**: `workspace/contracts/`, `exports/briefs/`(`ax-transition-brief` 제외), 계약·노무 검토 `exports/memos/` 문서 전수 확인.
 5. **재무 · 영업 원장 CSV 수식 감사**: `supply_krw`/`vat_krw` 포함 원장의 중복 PK `0`건, `[공급가 × 10% == 부가세]` 및 `[공급가 + 부가세 == 합계]` 오차 `0원` 확인.
