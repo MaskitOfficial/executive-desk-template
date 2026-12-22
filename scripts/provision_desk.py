@@ -82,6 +82,7 @@ BINARY_EXTENSIONS = {
 COPY_FILE_ALLOWLIST = (
     ".gitattributes",
     ".gitignore",
+    ".okf-garden.yaml",
     ".env.example",
     ".claude/settings.json",
     ".agents/mcp_config.json.example",

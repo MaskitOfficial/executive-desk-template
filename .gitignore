@@ -20,6 +20,7 @@ __pycache__/
 *.py[cod]
 .venv/
 .desk/
+.okf-backups/
 
 # OS metadata
 .DS_Store
