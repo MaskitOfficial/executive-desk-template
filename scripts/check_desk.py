@@ -263,6 +263,10 @@ SYNTHETIC_KR_MOBILE_RE = re.compile(r"^010[-.\s]?0000[-.\s]?\d{4}$")
 
 SKILL_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
+LOG_ENTRY_RE = re.compile(r"^\s*[-*]\s+(.*)$")
+MD_LINK_URL_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
+BARE_URL_RE = re.compile(r"https?://\S+")
+
 SELF_PATTERN_FILES = {
     "scripts/check_desk.py",
     ".agents/skills/cross-audit/scripts/audit_desk.py",
@@ -1911,6 +1915,53 @@ def check_okf_staged_loss(desk_root: Path) -> dict[str, Any]:
     }
 
 
+def _visible_log_text(text: str) -> str:
+    s = MD_LINK_URL_RE.sub(r"\1", text)
+    s = BARE_URL_RE.sub("", s)
+    return " ".join(s.split())
+
+
+def check_okf_log_staged(desk_root: Path) -> dict[str, Any]:
+    blocks: list[str] = []
+    warnings: list[str] = []
+    rc, out_b, err = run_git_bytes(["diff", "--cached", "-U0", "--", "kb/log.md"], cwd=desk_root)
+    if rc != 0:
+        return {
+            "status": "PASS",
+            "skipped": True,
+            "warnings": warnings,
+            "blocks": blocks,
+            "detail": f"skipped ({err.strip() or f'exit {rc}'})",
+        }
+
+    for raw in out_b.decode("utf-8", errors="replace").splitlines():
+        if not raw.startswith("+") or raw.startswith("+++"):
+            continue
+        m = LOG_ENTRY_RE.match(raw[1:])
+        if not m:
+            continue
+        visible = _visible_log_text(m.group(1))
+        vis = len(visible)
+        preview = visible[:80]
+        if vis > 200:
+            blocks.append(
+                f"[OKF LOG GUARD BLOCKED] Added kb/log.md entry is {vis} visible chars (>200, target <=120): {preview}..."
+            )
+        elif vis > 120:
+            warnings.append(
+                f"[OKF LOG GUARD WARN] Added kb/log.md entry is {vis} visible chars (target <=120, block >200): {preview}..."
+            )
+
+    status = "FAIL" if blocks else ("WARN" if warnings else "PASS")
+    return {
+        "status": status,
+        "skipped": False,
+        "warnings": warnings,
+        "blocks": blocks,
+        "detail": f"OKF log guard: {len(blocks)} blocked, {len(warnings)} warning(s)",
+    }
+
+
 def check_factory_assets(desk_root: Path) -> dict[str, Any]:
     if not is_factory_mode(desk_root):
         return {"status": "PASS", "mode": "active-desk", "issues": []}
@@ -1980,6 +2031,7 @@ def run_preflight_checks(desk_root: Path, effective_os: str, simulate_path: str 
 def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
     factory = is_factory_mode(desk_root)
     issues: list[str] = []
+    warnings: list[str] = []
 
     if not resolve_git_binary():
         return {
@@ -1987,6 +2039,7 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
             "status": "FAIL",
             "overall_pass": False,
             "issues": ["git binary is not available."],
+            "warnings": [],
         }
 
     # NUL-delimited raw diff to detect mode 120000 symlinks safely on ANY filename
@@ -1997,6 +2050,7 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
             "status": "FAIL",
             "overall_pass": False,
             "issues": [f"git diff --cached -z --raw failed: {err_raw.strip()}"],
+            "warnings": [],
         }
 
     raw_tokens = out_raw_b.split(b"\x00")
@@ -2135,6 +2189,10 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
                     f"shingle={viol.get('union_shingle_conservation')}, "
                     f"lost_anchors={viol.get('unaccounted_anchor_count')}): {viol.get('reason')}"
                 )
+        if "kb/log.md" in all_staged:
+            log_r = check_okf_log_staged(desk_root)
+            warnings.extend(log_r.get("warnings", []))
+            issues.extend(log_r.get("blocks", []))
 
     return {
         "mode": "pre-commit",
@@ -2143,6 +2201,7 @@ def run_pre_commit_checks(desk_root: Path) -> dict[str, Any]:
         "overall_pass": len(issues) == 0,
         "status": "PASS" if not issues else "FAIL",
         "issues": issues,
+        "warnings": warnings,
     }
 
 
@@ -2333,6 +2392,8 @@ def main() -> int:
                 print("[FAIL] pre-commit guard blocked this commit:", file=sys.stderr)
                 for issue in result["issues"]:
                     print(f"  - {issue}", file=sys.stderr)
+            for warn in result.get("warnings", []):
+                print(f"  - {warn}", file=sys.stderr)
         return 0 if result["overall_pass"] else 1
 
     if args.preflight:
