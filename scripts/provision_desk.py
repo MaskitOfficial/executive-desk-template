@@ -3,7 +3,7 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Immutable Factory Spawner for Executive Agentic Workspace (executive-desk-template v1.1.0).
+"""Immutable Factory Spawner for Executive Agentic Workspace (executive-desk-template v1.2.0).
 
 Spawns a brand-new sibling executive workspace (`../<slug>-desk`) from the immutable
 `executive-desk-template` factory without modifying a single byte inside the template:
@@ -17,14 +17,14 @@ Spawns a brand-new sibling executive workspace (`../<slug>-desk`) from the immut
      safe `--parent-dir` command.
    - Emits a loud `[WARN]` when spawning inside `Downloads` or Cloud-Sync folders while proceeding.
 2. Copies allowlisted runtime files (including `archive/{runs,logs}/.gitkeep`) and all 9 Active Desk skills
-   (excluding `setup-desk`, `provision_desk.py`, `LICENSE`, `.github/`, root `samples/`, and
+   (excluding `setup-desk`, `update-desk`, `CHANGELOG.md`, `provision_desk.py`, `LICENSE`, `.github/`, root `samples/`, and
    `00_3분만에_시작하는_법.html`). Copies `samples/*` into `inbox/체험샘플/` when `--with-samples` is passed.
 3. Appends `.claude/skills` and `.claude/skills/` to `<slug>-desk/.gitignore` while keeping
    `.claude/settings.json` tracked, and initializes `inbox/`, `workspace/{contracts,crm,operations}/`,
    `archive/{runs,logs}/`, and `exports/{briefs,dashboards,memos}/` `.gitkeep` structure.
 4. Stamps personalized `AGENTS.md`, `README.md`, and `00_빠른시작_가이드.html` (`0` remaining
-   `<PLACEHOLDER>` tokens) and seeds strict `OKF v0.3` `kb/` including
-   `kb/references/company-profile.md`.
+   `<PLACEHOLDER>` tokens), seeds strict `OKF v0.3` `kb/` including
+   `kb/references/company-profile.md`, and writes `.agents/template-origin.json` metadata.
 5. Supports BOTH Git Mode (`git init -b main` + initial commit + `sync_desk.py --init`) and
    Gitless Mode (`--gitless` or `git` absent -> `.desk/mode.json` + OS links + verification).
 6. Prints a Korean Session Switch Handoff Box (CLI + GUI).
@@ -44,6 +44,9 @@ import subprocess
 import sys
 import uuid
 from pathlib import Path
+
+TEMPLATE_ID = "executive-desk-template"
+TEMPLATE_VERSION = "1.2.0"
 
 DESK_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*-desk$")
 TRACK_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -802,6 +805,44 @@ def init_git_repo_and_commit(target: Path, desk_slug: str, owner: str, git_bin: 
         raise RuntimeError(f"git commit 실패: {(err_commit or out_commit).strip()}")
 
 
+def resolve_template_commit(template_root: Path) -> str:
+    if not (template_root / ".git").exists():
+        return "zip-release"
+    git_bin = resolve_git_binary(template_root)
+    if not git_bin:
+        return "zip-release"
+    rc, out, _ = run_cmd([git_bin, "rev-parse", "--short", "HEAD"], template_root)
+    commit = out.strip()
+    return commit if rc == 0 and commit else "zip-release"
+
+
+def write_template_origin(
+    staging_dir: Path,
+    template_root: Path,
+    iso_date: str,
+    explicit_date: bool,
+) -> None:
+    if explicit_date:
+        ts = f"{iso_date}T00:00:00Z"
+    else:
+        ts = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    payload = {
+        "schema_version": 1,
+        "template_id": TEMPLATE_ID,
+        "template_version": TEMPLATE_VERSION,
+        "template_commit": resolve_template_commit(template_root),
+        "created_at": ts,
+        "updated_at": ts,
+    }
+    agents_dir = staging_dir / ".agents"
+    agents_dir.mkdir(parents=True, exist_ok=True)
+    (agents_dir / "template-origin.json").write_text(
+        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+
 def init_gitless_mode(target: Path, iso_date: str, explicit_flag: bool) -> None:
     desk_state = target / ".desk"
     desk_state.mkdir(parents=True, exist_ok=True)
@@ -879,7 +920,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(
         description=(
             "Immutable Factory Spawner for Executive Agentic Workspace "
-            "(executive-desk-template v1.1.0 — spawns sibling ../<slug>-desk atomically)."
+            "(executive-desk-template v1.2.0 — spawns sibling ../<slug>-desk atomically)."
         )
     )
     parser.add_argument("--slug", required=True, help="Target desk folder slug (auto-appends -desk if omitted).")
@@ -1177,6 +1218,14 @@ def main() -> int:
                 f"validate.py kb --strict 검증 실패 (exit {okf_rc}, errors={okf_errors}, warnings={okf_warnings}): "
                 f"{err_detail}{extra_hint}"
             )
+
+        # Write .agents/template-origin.json metadata (both Git Mode and Gitless Mode)
+        write_template_origin(
+            staging_dir=staging_dir,
+            template_root=template_root,
+            iso_date=iso_date,
+            explicit_date=(args.date is not None),
+        )
 
         # Initialize Git Mode OR Gitless Mode inside staging directory
         if use_git and git_bin is not None:

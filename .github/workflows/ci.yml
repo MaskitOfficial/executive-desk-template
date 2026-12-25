@@ -241,8 +241,9 @@ jobs:
               assert (REPO_ROOT / "CLAUDE.md").read_bytes() == b"@AGENTS.md\n"
               for bad in (".agents/departments", "GEMINI.md", "scripts/desk.py"):
                   assert not (REPO_ROOT / bad).exists(), f"Prohibited path exists: {bad}"
-              expected_skills = {
+              FACTORY_SKILLS = {
                   "setup-desk",
+                  "update-desk",
                   "okf-consume",
                   "okf-generate",
                   "okf-garden",
@@ -255,11 +256,12 @@ jobs:
               }
               actual_skills = {p.name for p in (REPO_ROOT / ".agents" / "skills").iterdir() if p.is_dir()}
               claude_skills = {p.name for p in (REPO_ROOT / ".claude" / "skills").iterdir() if p.is_dir()}
-              assert actual_skills == expected_skills, f"Unexpected .agents/skills: {actual_skills}"
-              assert claude_skills == expected_skills, f"Unexpected .claude/skills: {claude_skills}"
+              assert actual_skills == FACTORY_SKILLS, f"Unexpected .agents/skills: {actual_skills}"
+              assert claude_skills == FACTORY_SKILLS, f"Unexpected .claude/skills: {claude_skills}"
+              assert (REPO_ROOT / "CHANGELOG.md").is_file()
               assert (REPO_ROOT / "archive" / "runs" / ".gitkeep").is_file()
               assert (REPO_ROOT / "archive" / "logs" / ".gitkeep").is_file()
-              print("[E2E 1/13 PASS] Factory integrity (0 symlinks, 0 CRLF, 10 skills mirrored, archive/ & 0 forbidden paths)")
+              print("[E2E 1/13 PASS] Factory integrity (0 symlinks, 0 CRLF, 11 skills mirrored, CHANGELOG.md, archive/ & 0 forbidden paths)")
 
               runner_temp_raw = os.environ.get("RUNNER_TEMP", "")
               if runner_temp_raw and "appdata/local/temp" not in runner_temp_raw.replace("\\", "/").lower() and "/var/folders/" not in runner_temp_raw:
@@ -668,6 +670,8 @@ jobs:
                   assert not (ceo_desk / ".github").exists()
                   assert not (ceo_desk / "scripts" / "provision_desk.py").exists()
                   assert not (ceo_desk / ".agents" / "skills" / "setup-desk").exists()
+                  assert not (ceo_desk / ".agents" / "skills" / "update-desk").exists()
+                  assert not (ceo_desk / "CHANGELOG.md").exists()
                   expected_active_skills = {
                       "okf-consume",
                       "okf-generate",
@@ -681,6 +685,18 @@ jobs:
                   }
                   ceo_skills = {p.name for p in (ceo_desk / ".agents" / "skills").iterdir() if p.is_dir()}
                   assert ceo_skills == expected_active_skills, f"Unexpected ceo-desk skills: {ceo_skills}"
+                  origin_file = ceo_desk / ".agents" / "template-origin.json"
+                  assert origin_file.is_file(), "Missing .agents/template-origin.json in Git-mode ceo-desk"
+                  origin_raw = origin_file.read_bytes()
+                  assert b"\r\n" not in origin_raw, "CRLF detected in .agents/template-origin.json"
+                  origin_data = json.loads(origin_raw.decode("utf-8"))
+                  assert origin_data["schema_version"] == 1, origin_data
+                  assert origin_data["template_id"] == "executive-desk-template", origin_data
+                  assert origin_data["template_version"] == "1.2.0", origin_data
+                  assert isinstance(origin_data["template_commit"], str) and origin_data["template_commit"] not in {"", "zip-release"}, origin_data
+                  assert isinstance(origin_data["created_at"], str) and origin_data["created_at"].endswith("Z"), origin_data
+                  assert isinstance(origin_data["updated_at"], str) and origin_data["updated_at"].endswith("Z"), origin_data
+                  run([GIT_BIN, "ls-files", "--error-unmatch", ".agents/template-origin.json"], cwd=ceo_desk)
                   assert (ceo_desk / "archive" / "runs" / ".gitkeep").is_file()
                   assert (ceo_desk / "archive" / "logs" / ".gitkeep").is_file()
 
@@ -860,7 +876,19 @@ jobs:
                   )
                   gitless_desk = gitless_root / "gitless-desk"
                   assert not (gitless_desk / ".git").exists()
+                  assert not (gitless_desk / ".agents" / "skills" / "update-desk").exists()
                   assert json.loads((gitless_desk / ".desk" / "mode.json").read_text(encoding="utf-8"))["gitless"] is True
+                  gl_origin_file = gitless_desk / ".agents" / "template-origin.json"
+                  assert gl_origin_file.is_file(), "Missing .agents/template-origin.json in Gitless-mode gitless-desk"
+                  gl_origin_raw = gl_origin_file.read_bytes()
+                  assert b"\r\n" not in gl_origin_raw, "CRLF detected in gitless .agents/template-origin.json"
+                  gl_origin = json.loads(gl_origin_raw.decode("utf-8"))
+                  assert gl_origin["schema_version"] == 1, gl_origin
+                  assert gl_origin["template_id"] == "executive-desk-template", gl_origin
+                  assert gl_origin["template_version"] == "1.2.0", gl_origin
+                  assert gl_origin["template_commit"] == "zip-release", gl_origin
+                  assert isinstance(gl_origin["created_at"], str) and gl_origin["created_at"].endswith("Z"), gl_origin
+                  assert isinstance(gl_origin["updated_at"], str) and gl_origin["updated_at"].endswith("Z"), gl_origin
                   run([UV_BIN, "run", "--script", "scripts/sync_desk.py", "--check-only"], cwd=gitless_desk, env=base_env)
                   run([UV_BIN, "run", "--script", "scripts/check_desk.py"], cwd=gitless_desk, env=base_env)
                   print("[E2E 5/13 PASS] Gitless .zip provisioning, OS links & check_desk PASS")

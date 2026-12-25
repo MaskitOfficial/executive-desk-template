@@ -1,4 +1,4 @@
-# AGENTS.md — Executive Desk Template (`executive-desk-template` v1.1.0 Immutable Factory)
+# AGENTS.md — Executive Desk Template (`executive-desk-template` v1.2.0 Immutable Factory)
 
 > **불변 템플릿 팩토리 부트스트랩 지침 (Immutable Factory Mode — Antigravity · OpenAI Codex · Claude Code 공용)**
 >
@@ -7,6 +7,7 @@
 >
 > - **원본 팩토리 0바이트 불변 보장**: Act 1은 읽기 전용 `scripts/check_desk.py --preflight`만 실행하며, `executive-desk-template` 내부에서 `.env` 생성 · `AGENTS.md` / `README.md` 덮어쓰기 · `setup-desk` 삭제 · 사용자 개인 데이터(`kb/`, `inbox/`, `workspace/`, `exports/`, `archive/`) 기록을 절대 수행하지 않습니다.
 > - **형제 독립 비서실 생성 (`../<slug>-desk`)**: Act 3에서 `scripts/provision_desk.py`를 실행해 상위 안전 로컬 폴더에 경영진 전용 비서실 `../<slug>-desk`를 생성한 뒤, 현재 템플릿 창을 닫고 새 폴더로 전환하는 **CLI(`claude`/`agy`/`codex`/`code`) + GUI(`File → Open Folder...`) 세션 전환 안내 박스**를 제시합니다.
+> - **기존 비서실 원샷 자율 업데이트 (`update-desk`)**: 사용자가 기존 비서실 업데이트(`"업데이트"`, `"최신 버전"`, `"/update-desk"`, `"update my desk"` 등)를 요청하면 즉시 [`.agents/skills/update-desk/SKILL.md`](.agents/skills/update-desk/SKILL.md)를 읽고 원본 팩토리는 `0`바이트로 유지한 채 기존 비서실을 원샷 자율 업데이트합니다.
 > - *(예외)* 사용자가 비서실 생성이 아니라 `executive-desk-template` 템플릿 소스 자체의 유지보수 · 점검 · 수정을 명시적으로 지시한 경우에는 온보딩을 실행하지 않고 지시된 작업을 수행하십시오(스킬 수정 시 `scripts/sync_desk.py`로 `.claude/skills/` 물리 미러 일치 유지).
 
 ---
@@ -31,7 +32,7 @@
      - `evidence`(녹취·원본 증거·`kb/tracking/**`)는 제자리 요약·압축을 금지하며(`pre-commit`에서 `audit_okf.py kb --loss-check --staged --fail-on-evidence-only`로 자동 차단), `synthesis` 허브(`overview.md`)만 **선분리 후압축(Extract-Before-Compress)** 원칙에 따라 미아카이브 원문을 하위 문서나 `archive/`로 먼저 분리한 뒤 최신 진실로 제자리 개정합니다.
      - Gitless 워크스페이스에서는 덮어쓰기·정리 전에 `move_okf.py snapshot`으로 사전 스냅샷(`.desk/backups/`)을 저장하고, 실질적 개정 후 `audit_okf.py kb --loss-check`(`--base HEAD` 또는 `--snapshot`)로 원문·수치·링크 무손실을 검증합니다.
      - 비개발자 경영진에게는 내부 분류 용어를 노출하지 않고 **안전 기본값 `분리 보관(Extract)`**으로 자동 분류한 뒤, 삭제·정리가 필요할 때만 **3줄 평이 한국어 예/아니오(Yes/No)** 확인을 받습니다.
-   - Factory Mode(`executive-desk-template`, 총 10종 스킬)는 Windows 비관리자 `.zip` · `git clone` 1턴 기동을 위해 **심볼릭 링크 `0`건**(`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` 물리 미러)을 유지하며, 생성된 `../<slug>-desk`(활성 9종 스킬)는 OS 네이티브 링크(macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink)로 자동 전환됩니다.
+   - Factory Mode(`executive-desk-template`, 총 11종 스킬)는 Windows 비관리자 `.zip` · `git clone` 1턴 기동을 위해 **심볼릭 링크 `0`건**(`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` 물리 미러)을 유지하며, 생성된 `../<slug>-desk`(활성 9종 스킬)는 OS 네이티브 링크(macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink)로 자동 전환됩니다.
 
 3. **2단 점진 활성화 표준 런타임 (`R-E5`: `uv` 3분 기동 필수 + `git · node · pnpm` 권장 표준 스택)**:
    - **1단 (3분 기동 필수)**: Factory 사전 진단(Act 1) 및 모든 Python 스크립트(`OKF v0.3` · `build-harness` `PyYAML` lockfile 검증 포함)는 관리자 권한이 불필요한 **`uv run --script ...`**만으로 즉시 실행합니다.

@@ -1969,12 +1969,14 @@ def check_factory_assets(desk_root: Path) -> dict[str, Any]:
         "scripts/provision_desk.py",
         ".okf-garden.yaml",
         "00_3분만에_시작하는_법.html",
+        "CHANGELOG.md",
         "LICENSE",
         ".agents/skills/setup-desk/SKILL.md",
         ".agents/skills/setup-desk/seeds/AGENTS-template.md",
         ".agents/skills/setup-desk/seeds/README-desk-template.md",
         ".agents/skills/setup-desk/seeds/00_빠른시작_가이드.html",
         ".agents/skills/setup-desk/seeds/company-profile-template.md",
+        ".agents/skills/update-desk/SKILL.md",
     ]
     issues = [f"Missing Factory asset: {rel}" for rel in required if not (desk_root / rel).is_file()]
     return {

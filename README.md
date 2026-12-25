@@ -1,8 +1,8 @@
-# `MaskitOfficial/executive-desk-template` (`v1.1.0`)
+# `MaskitOfficial/executive-desk-template` (`v1.2.0`)
 
 **대표 · 임원 · 조직장을 위한 내 PC 전용 AI 비서실 입문 템플릿 (데이터 외부 전송 0%)**
 
-`executive-desk-template` v1.1.0은 대표 · 임원 · 조직장이 별도의 서버를 구축하거나 복잡한 개발 지식을 배우지 않아도, 내 PC 폴더 하나에서 바로 업무를 맡기고 결과를 받아볼 수 있는 **경영진 전용 AI 비서실 시작 템플릿**입니다. **`Antigravity` · `Claude Code` · `OpenAI Codex`** 3대 AI 에이전트와 **`Windows 10/11` · `macOS`** 양대 운영체제를 모두 지원합니다. 통화 · 회의 녹음 정리, 계약서 독소조항과 외주·노무 리스크 사전 점검, 영업 현황 대시보드 제작, 우리 회사 맞춤 AI 직무 채용까지 내 PC 안에서 안전하게 처리하며, 추후 실무자 워크샵이나 전사 AX 도입 단계로 확장할 때도 그동안 쌓아 둔 경영 기록과 업무 매뉴얼을 **변환 없이 100% 그대로 승계**할 수 있습니다.
+`executive-desk-template` v1.2.0은 대표 · 임원 · 조직장이 별도의 서버를 구축하거나 복잡한 개발 지식을 배우지 않아도, 내 PC 폴더 하나에서 바로 업무를 맡기고 결과를 받아볼 수 있는 **경영진 전용 AI 비서실 시작 템플릿**입니다. **`Antigravity` · `Claude Code` · `OpenAI Codex`** 3대 AI 에이전트와 **`Windows 10/11` · `macOS`** 양대 운영체제를 모두 지원합니다. 통화 · 회의 녹음 정리, 계약서 독소조항과 외주·노무 리스크 사전 점검, 영업 현황 대시보드 제작, 우리 회사 맞춤 AI 직무 채용까지 내 PC 안에서 안전하게 처리하며, 추후 실무자 워크샵이나 전사 AX 도입 단계로 확장할 때도 그동안 쌓아 둔 경영 기록과 업무 매뉴얼을 **변환 없이 100% 그대로 승계**할 수 있습니다.
 
 > 공개 AX 실무 웹 핸드북 『AI에게 일 맡기는 법』: **https://ax.maskit.co.kr/handbook/**  
 > 실무자 장기 내재화 워크샵 템플릿: **https://github.com/MaskitOfficial/workshop-desk-template**  
@@ -83,6 +83,20 @@ cd executive-desk-template
 ```
 
 에이전트 채팅창에 `"안녕"`을 입력하면 3단계 온보딩이 자동으로 시작됩니다.
+
+---
+
+## 기존 비서실 업데이트 (3단계)
+
+이미 `../<이름>-desk` 비서실을 만들어 운영 중이라면, 그동안 쌓아 둔 경영 기록과 맞춤 직무를 100% 그대로 보존한 채 아래 3단계만으로 최신 버전을 반영할 수 있습니다.
+
+1. **새 버전 준비**: 새 버전 ZIP 파일을 기존 비서실(`../<이름>-desk`) 바로 옆 폴더에 압축 풉니다 *(Git 클론 사용자는 `executive-desk-template` 폴더에서 `git pull` 실행)*.
+2. **새 팩토리 폴더 열기**: `AGENTS.md`가 보이는 새 팩토리 폴더를 AI 에이전트(`Antigravity` · `Claude Code` · `OpenAI Codex`)에서 엽니다.
+3. **한 마디로 원샷 자동 업데이트**: 채팅창에 아래 문장을 입력하면 에이전트가 사전 백업·개선점 반영·안전 검증까지 한 번에 완료합니다.
+   > `"내 비서실 폴더(../<이름>-desk)를 최신 버전으로 업데이트해 줘"`
+
+- **회사 기록 · 맞춤 직무 100% 보호**: `kb/`, `archive/`, `inbox/`, `workspace/`, `exports/`, `.env`, 채용한 직무(`role-*`)는 1바이트도 수정하지 않으며, `AGENTS.md`의 대표 프로필 · 협상 레드라인 · 커스텀 규칙도 그대로 유지됩니다.
+- **자동 사전 백업 & 언제든 되돌리기**: 수정 전 자동으로 사전 백업이 생성됩니다. Git 모드는 `pre-upgrade-YYYYMMDD-HHMMSS` 세이브포인트 태그가 자동 생성되고, Gitless 모드는 `.desk/backups/pre-upgrade-YYYYMMDD-HHMMSS/` 폴더에 원본이 보관되어 필요 시 언제든 이전 상태로 되돌릴 수 있습니다.
 
 ---
 
@@ -187,7 +201,7 @@ Git 모드로 생성한 경우 본인 또는 조직 전용 **Private(비공개) 
 - **R-E1 실수 유출 방지 (`Accidental Leak Guard`, 단일 SSoT `scripts/check_desk.py`)**: `cross-audit`에서도 동일 엔진을 재사용합니다. 모든 `.py`의 직접 네트워크 모듈(`urllib.request`, `http.client`, `http.cookiejar`, `urlopen`, `socket`, `requests`, `httpx`, `aiohttp` 등 — 순수 URL 문자열 파싱 `urllib.parse`만 예외), `subprocess`/`os` 및 셸의 `curl`/`wget` · 인라인 `node -e fetch`(일반 `npm`/`pnpm`/`npx`/`node` 실행 허용), PEP 723 `.py.lock` 무결성, `.html`/`.css`/`.js` 외부 CDN · `fetch` 요청을 정적 차단합니다 *(적대적 코드 격리는 OS · 에이전트 런타임 샌드박스 경계)*.
 - **R-E5 2단 점진 런타임**: 1단 필수 `uv`(`uv run --script ...`로 관리자 권한 없이 즉시 실행, `OKF v0.3` · `build-harness`는 락파일 고정 `PyYAML` SHA-256 lockfile 사용) + 2단 권장 표준 스택(`git` · `node` · `pnpm`, 사전 진단 시 비차단 안내, `git` 부재 시 Gitless 모드 완주).
 - **Factory vs. Active Desk 링크 구조**:
-  - **Factory Mode (`executive-desk-template`, 10종 스킬)**: Windows 비관리자 `.zip` · `git clone` 호환을 위해 **심볼릭 링크 `0`건** 유지 (`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` = `.agents/skills/` 바이트 동일 물리 미러).
+  - **Factory Mode (`executive-desk-template`, 11종 스킬)**: Windows 비관리자 `.zip` · `git clone` 호환을 위해 **심볼릭 링크 `0`건** 유지 (`CLAUDE.md` = `@AGENTS.md\n` 11바이트 일반 파일, `.claude/skills/` = `.agents/skills/` 바이트 동일 물리 미러).
   - **Active Desk Mode (`../<slug>-desk`, 활성 9종 + `role-*`)**: OS 네이티브 링크 자동 적용 (macOS 심볼릭 링크 / Windows NTFS Junction + Hardlink + SHA-256 롤백 보호 & Auto-Heal).
 
 ### 기술 점검 명령어 모음
